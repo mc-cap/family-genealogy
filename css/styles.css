@@ -494,7 +494,7 @@ button { font: inherit; color: inherit; }
 .person-chip .dates { color: var(--ink-faint); }
 
 /* map & houses */
-.houses-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 clamp(1.2rem, 2.5vw, 2.5rem); margin: clamp(2rem, 5vh, 3rem) 0; }
+.houses-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 2rem clamp(1.2rem, 2.5vw, 2.5rem); margin: clamp(2rem, 5vh, 3rem) 0; }
 .house-card { border-top: 2px solid var(--accent); padding-top: 0.9rem; }
 .house-card h4 { font-size: 1.6rem; margin-bottom: 0.6rem; }
 .house-card p { font-size: 0.97rem; color: var(--ink-soft); }
