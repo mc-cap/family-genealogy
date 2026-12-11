@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Private Family Archive</title>
+  <link rel="icon" href="data:," />
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/cormorant-garamond-latin-300-normal.woff2" crossorigin />
+  <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.1" />
+</head>
+<body data-root="./">
+  <div class="vault-gate" id="portal-gate">
+    <div class="vault-box">
+      <div class="vb-kicker">Encrypted private archive</div>
+      <h2>Family Genealogy</h2>
+      <p>This archive is password protected. Enter the family password to unlock and view the records.</p>
+      <form id="portal-unlock-form">
+        <input type="password" id="portal-pw" placeholder="Family password" aria-label="Family password" autocomplete="current-password" required />
+        <label class="vault-remember">
+          <input type="checkbox" id="portal-remember" checked />
+          Remember this device
+        </label>
+        <button type="submit" class="btn-ink">Unlock the archive</button>
+        <div class="vault-error" id="portal-error" role="status"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="portal-shell" style="display:none;"></div>
+
+  <script src="./assets/vendor/leaflet/leaflet.js"></script>
+  <script src="./js/media.js?v=2.1"></script>
+  <script src="./js/basemap.js?v=2.1"></script>
+  <script src="./js/portal.js?v=2.1"></script>
+</body>
+</html>
