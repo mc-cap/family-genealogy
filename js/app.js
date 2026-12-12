@@ -110,7 +110,7 @@
     $("#mh-kicker").textContent = mh.kicker || m.heroKicker || "";
     $("#mh-title").textContent = m.title || "";
     $("#mh-sub").textContent = mh.sub || m.subtitle || "";
-    $("#mh-meta").textContent = m.updated ? `Updated ${m.updated} · Version 2.3` : "";
+    $("#mh-meta").textContent = m.updated ? `Updated ${m.updated} · Version 2.4` : "";
     $("#site-footer").innerHTML = (m.footer || []).map((f) => `<span>${esc(f)}</span>`).join("");
 
     bindGlobalControls();

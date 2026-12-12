@@ -42,7 +42,7 @@
   function personLink(id) {
     const p = personName[id];
     if (!p) return "";
-    return `<a class="who" href="${esc(D.sides[p.s].base)}#person/${encodeURIComponent(id)}">${esc(p.n)}</a>`;
+    return `<a class="who" href="${esc(D.sides[p.s === "both" ? "p" : p.s].base)}#person/${encodeURIComponent(id)}">${esc(p.n)}</a>`;
   }
 
   function roomHead(title, intro) {
@@ -111,16 +111,22 @@
      what scale: following the story, or with every place held in view. */
   const VIEW_KEY = "atlas_view";
   const VIEWS = ["together", "split", "p", "m"];
-  const atlas = { panes: [], view: "together", whole: false, year: 1546, active: -1, playing: false, timer: null, tween: null, holdUntil: 0, placeSides: {}, colour: {} };
+  const atlas = { panes: [], view: "together", whole: false, year: 1546, active: -1, playing: false, timer: null, tween: null, holdUntil: 0, placeSides: {}, firstYear: {}, colour: {} };
 
   const fill = (s, o) => String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ""));
   const atlasUi = () => D.ui.atlas || {};
   const viewSides = (v) => (v === "p" ? ["p"] : v === "m" ? ["m"] : ["p", "m"]);
+  // The children of the two lines belong to both.
+  const linesOf = (p) => (p.s === "both" ? ["p", "m"] : [p.s]);
   const stopAllowed = (s) => (atlas.view === "p" ? s.s !== "m" : atlas.view === "m" ? s.s !== "p" : true);
   const stopEls = () => $$(".atlas-stops .stop");
   const visibleStops = () => D.atlas.stops.map((s, i) => (stopAllowed(s) ? i : -1)).filter((i) => i >= 0);
   const paneHas = (pane, id) => { const s = atlas.placeSides[id]; return !s || pane.sides.some((x) => s.has(x)); };
   const paneOn = (pane) => !!pane.map && !pane.el.hidden;
+  // The whole map: every place of these lines reached by the year shown, and never less than the historical core
+  // (places first reached after the floor year join the frame only when their time comes).
+  const wholeIds = (pane) => Object.keys(D.atlas.places).filter((id) => paneHas(pane, id) && (atlas.firstYear[id] ?? -Infinity) <= Math.max(atlas.year, D.atlas.wholeFloor ?? Infinity));
+  const wholeSig = (pane) => "whole:" + wholeIds(pane).join("|");
 
   function renderAtlas() {
     const A = D.atlas, U = atlasUi();
@@ -129,7 +135,10 @@
 
     // Which line each place belongs to: the people placed there, and the routes drawn to it.
     const tag = (id, s) => { (atlas.placeSides[id] = atlas.placeSides[id] || new Set()).add(s); };
-    A.people.forEach((p) => p.t.forEach((t) => tag(t[0], p.s)));
+    A.people.forEach((p) => p.t.forEach((t) => {
+      linesOf(p).forEach((s) => tag(t[0], s));
+      atlas.firstYear[t[0]] = Math.min(atlas.firstYear[t[0]] ?? Infinity, t[1]);
+    }));
     ["p", "m"].forEach((s) => (A.routes[s] || []).forEach((r) => r.forEach((id) => tag(id, s))));
     let saved = null;
     try { saved = localStorage.getItem(VIEW_KEY); } catch (_) { /* private mode */ }
@@ -364,7 +373,7 @@
     const padX = Math.max(30, Math.min(100, size.x * 0.17));
     const year = $("#atlas-year");
     const yearH = year ? year.offsetHeight : 60;
-    const top = atlas.view === "split" ? 62 : sig === "whole" && size.x >= 560 ? 48 : Math.min(size.y * 0.3, yearH * 0.8 + 14);
+    const top = atlas.view === "split" ? 62 : String(sig).startsWith("whole") && size.x >= 560 ? 48 : Math.min(size.y * 0.3, yearH * 0.8 + 14);
     // A narrow frame keeps its people clear of the zoom buttons as well.
     const opt = { paddingTopLeft: [padX, top], paddingBottomRight: [padX, size.x < 300 ? 98 : 52], maxZoom: maxZoom || (sig === "look" ? 10.5 : 7.5) };
     const bounds = L.latLngBounds(pts);
@@ -386,7 +395,7 @@
     const A = D.atlas;
     atlas.panes.forEach((pane) => {
       if (!paneOn(pane) || pane.hold) return;
-      if (atlas.whole) { fitPlaces(pane, Object.keys(A.places).filter((id) => paneHas(pane, id)), animate, "whole"); return; }
+      if (atlas.whole) { fitPlaces(pane, wholeIds(pane), animate, wholeSig(pane)); return; }
       if (atlas.view === "split") { fitOccupied(pane, animate, true); return; }
       const stop = A.stops[atlas.active];
       if (stop) move(pane, [stop.view[0], stop.view[1]], stopZoom(stop), animate);
@@ -516,7 +525,7 @@
       const sp = p.t.find((t) => t[1] <= y && y <= t[2]);
       if (!sp) return;
       (here[sp[0]] = here[sp[0]] || []).push({ p, approx: !!sp[3], note: sp[4] });
-      tally[p.s] = (tally[p.s] || 0) + 1;
+      linesOf(p).forEach((s) => { tally[s] += 1; });
     });
     ["p", "m"].forEach((s) => {
       const el = $("#count-" + s);
@@ -529,7 +538,7 @@
       if (!paneOn(pane)) return;
       const mine = {};
       Object.keys(here).forEach((id) => {
-        const list = here[id].filter((x) => pane.sides.includes(x.p.s));
+        const list = here[id].filter((x) => linesOf(x.p).some((s) => pane.sides.includes(s)));
         if (list.length) mine[id] = list;
       });
       pane.here = mine;
@@ -559,6 +568,11 @@
       if (pane.empty.textContent !== text) pane.empty.textContent = text;
       pane.empty.hidden = none ? false : true;
 
+      if (atlas.whole && !pane.hold && wholeSig(pane) !== pane.fitSig) {
+        // The family has reached somewhere new: widen the frame to take it in.
+        clearTimeout(pane.fitTimer);
+        pane.fitTimer = setTimeout(() => { if (paneOn(pane) && atlas.whole && !pane.hold) fitPlaces(pane, wholeIds(pane), true, wholeSig(pane)); }, 240);
+      }
       if (atlas.view === "split" && !atlas.whole && !pane.hold && occupiedSig(pane) !== pane.fitSig) {
         clearTimeout(pane.fitTimer);
         pane.fitTimer = setTimeout(() => { if (paneOn(pane) && atlas.view === "split" && !atlas.whole && !pane.hold) fitOccupied(pane, true, false); }, 240);
@@ -585,12 +599,12 @@
   function drawPins(pane) {
     const A = D.atlas, U = atlasUi(), map = pane.map, z = map.getZoom(), y = atlas.year;
     const items = Object.keys(pane.here)
-      .map((id) => ({ id, list: pane.here[id], pl: A.places[id], pt: map.project([A.places[id].lat, A.places[id].lng], z) }))
+      .map((id) => ({ id, list: pane.here[id], pl: A.places[id], pt: map.project([A.places[id].lat, A.places[id].lng], z), r: markSize(pane.here[id].length) / 2 }))
       .sort((a, b) => b.list.length - a.list.length || (a.id < b.id ? -1 : 1));
-    // Places nearer to one another than a mark is wide share a mark (chains of near neighbours join up).
+    // Places whose marks would touch share a mark (chains of near neighbours join up).
     const groups = [];
     items.forEach((it) => {
-      const near = groups.filter((g) => g.items.some((o) => o.pt.distanceTo(it.pt) < 30));
+      const near = groups.filter((g) => g.items.some((o) => o.pt.distanceTo(it.pt) < o.r + it.r + 4));
       if (!near.length) { groups.push({ items: [it] }); return; }
       near[0].items.push(it);
       near.slice(1).forEach((o) => { near[0].items.push(...o.items); groups.splice(groups.indexOf(o), 1); });
@@ -607,7 +621,7 @@
       const sides = new Set(list.map((x) => x.p.s));
       const side = sides.size > 1 ? "both" : [...sides][0];
       const allApprox = list.every((x) => x.approx);
-      const d = Math.min(46, Math.round(13 + 5.5 * Math.sqrt(list.length)));
+      const d = markSize(list.length);
       const narrow = map.getSize().x < 340;
       const name = many ? groupName(g.items, narrow) : (narrow && head.pl.sn) || head.pl.n;
       const label = `${name}: ${list.length}${many && U.closer ? ". " + U.closer : ""}`;
@@ -631,6 +645,8 @@
     pane.pins = next;
   }
 
+  const markSize = (n) => Math.min(46, Math.round(13 + 5.5 * Math.sqrt(n)));
+
   function groupName(items, narrow) {
     const A = D.atlas, U = atlasUi();
     const names = items.map((it) => it.pl.n);
@@ -640,7 +656,7 @@
     items.forEach((it) => { const g = (A.groups && A.groups[it.pl.g]) || it.pl.n; tally[g] = (tally[g] || 0) + it.list.length; });
     const gs = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
     if (gs.length === 1) return gs[0];
-    if (gs.length === 2) return fill(U.and, { a: gs[0], b: gs[1] });
+    if (gs.length === 2 && !(narrow && (gs[0] + gs[1]).length > 13)) return fill(U.and, { a: gs[0], b: gs[1] });
     return fill(U.andMore, { a: gs[0], n: gs.length - 1 });
   }
 
