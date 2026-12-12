@@ -106,24 +106,59 @@
   }
 
   /* ===================== 1. ATLAS ===================== */
-  const atlas = { map: null, year: 1546, pins: {}, ghosts: {}, notes: [], active: -1, playing: false, timer: null, tween: null, holdUntil: 0 };
+  /* One or two map frames driven by a single year. The reader chooses how to look:
+     both lines on one map, the two lines side by side, or either line alone; and at
+     what scale: following the story, or with every place held in view. */
+  const VIEW_KEY = "atlas_view";
+  const VIEWS = ["together", "split", "p", "m"];
+  const atlas = { panes: [], view: "together", whole: false, year: 1546, active: -1, playing: false, timer: null, tween: null, holdUntil: 0, placeSides: {}, colour: {} };
+
+  const fill = (s, o) => String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ""));
+  const atlasUi = () => D.ui.atlas || {};
+  const viewSides = (v) => (v === "p" ? ["p"] : v === "m" ? ["m"] : ["p", "m"]);
+  const stopAllowed = (s) => (atlas.view === "p" ? s.s !== "m" : atlas.view === "m" ? s.s !== "p" : true);
+  const stopEls = () => $$(".atlas-stops .stop");
+  const visibleStops = () => D.atlas.stops.map((s, i) => (stopAllowed(s) ? i : -1)).filter((i) => i >= 0);
+  const paneHas = (pane, id) => { const s = atlas.placeSides[id]; return !s || pane.sides.some((x) => s.has(x)); };
+  const paneOn = (pane) => !!pane.map && !pane.el.hidden;
 
   function renderAtlas() {
-    const A = D.atlas;
+    const A = D.atlas, U = atlasUi();
     const root = $("#atlas");
     const span = A.max - A.min;
+
+    // Which line each place belongs to: the people placed there, and the routes drawn to it.
+    const tag = (id, s) => { (atlas.placeSides[id] = atlas.placeSides[id] || new Set()).add(s); };
+    A.people.forEach((p) => p.t.forEach((t) => tag(t[0], p.s)));
+    ["p", "m"].forEach((s) => (A.routes[s] || []).forEach((r) => r.forEach((id) => tag(id, s))));
+    let saved = null;
+    try { saved = localStorage.getItem(VIEW_KEY); } catch (_) { /* private mode */ }
+    if (VIEWS.includes(saved)) atlas.view = saved;
+
+    const tab = (v, inner) => `<button type="button" class="view-tab view-tab-${v}" data-view="${v}" aria-pressed="${atlas.view === v}">${inner}</button>`;
+    const pane = (k) => `
+              <div class="pane pane-${k}"${k === "b" ? " hidden" : ""}>
+                <div class="atlas-map" id="atlas-map${k === "b" ? "-b" : ""}" role="application" aria-label="${esc(A.title)}"></div>
+                <p class="pane-cap" hidden></p>
+                <p class="pane-empty" hidden></p>
+                <ul class="pane-away" hidden></ul>
+              </div>`;
     root.innerHTML = `
       ${roomHead(A.title, A.intro)}
       <div class="atlas-grid">
-        <div class="atlas-stage">
+        <div class="atlas-stage" data-view="${atlas.view}">
+          <div class="atlas-views" role="group" aria-label="${esc(U.show)}">
+            ${tab("together", esc(U.together))}
+            ${tab("split", esc(U.split))}
+            ${tab("p", `<i class="key key-p"></i>${esc(U.p)}<b id="count-p"></b>`)}
+            ${tab("m", `<i class="key key-m"></i>${esc(U.m)}<b id="count-m"></b>`)}
+            <span class="view-note"><i class="key key-hollow"></i>${esc(D.ui.legend.hollow)}</span>
+          </div>
           <div class="atlas-mapwrap">
-            <div class="atlas-map" id="atlas-map" role="application" aria-label="${esc(A.title)}"></div>
+            <div class="atlas-panes">${pane("a")}${pane("b")}
+            </div>
             <output class="atlas-year" id="atlas-year" for="atlas-range" aria-live="off">${A.min}</output>
-            <ul class="atlas-legend">
-              <li><i class="key key-p"></i>${esc(D.ui.legend.p)}</li>
-              <li><i class="key key-m"></i>${esc(D.ui.legend.m)}</li>
-              <li><i class="key key-hollow"></i>${esc(D.ui.legend.hollow)}</li>
-            </ul>
+            <button type="button" class="whole-btn" id="atlas-whole" aria-pressed="false" title="${esc(U.wholeTitle)}">${esc(U.whole)}</button>
           </div>
           <div class="atlas-panel">
             <div class="atlas-scrub">
@@ -154,31 +189,23 @@
     `;
 
     if (typeof L === "undefined" || !window.ArchiveBasemap) return;
-    const first = A.stops[0];
-    const map = ArchiveBasemap.create("atlas-map", { maxZoom: 8, minZoom: 2, seaLabels: A.seas, scrollWheelZoom: false });
-    atlas.map = map;
-    map.setView([first.view[0], first.view[1]], stopZoom(first));
-
-    // Routes: quiet dashed arcs in each line's colour.
     const cs = getComputedStyle(document.documentElement);
-    const colour = { p: cs.getPropertyValue("--cypress").trim() || "#2d4a3e", m: cs.getPropertyValue("--rust").trim() || "#8c4a32" };
-    ["p", "m"].forEach((side) => {
-      (A.routes[side] || []).forEach(([a, b]) => {
-        const pa = A.places[a], pb = A.places[b];
-        if (!pa || !pb) return;
-        L.polyline(ArchiveBasemap.arc([pa.lat, pa.lng], [pb.lat, pb.lng]), {
-          color: colour[side], weight: 1.1, opacity: 0.55, dashArray: "2 6", interactive: false
-        }).addTo(map);
-      });
-    });
+    atlas.colour = { p: cs.getPropertyValue("--cypress").trim() || "#2d4a3e", m: cs.getPropertyValue("--rust").trim() || "#8c4a32" };
+    atlas.panes = $$(".pane", root).map((el) => ({
+      el, mapEl: $(".atlas-map", el), cap: $(".pane-cap", el), empty: $(".pane-empty", el), away: $(".pane-away", el),
+      map: null, sides: [], lines: [], ghosts: {}, notes: [], pins: {}, here: {}, hold: false, fitSig: null, fitTimer: null, awaySig: null, tidying: false, wheel: 0
+    }));
 
-    // Faint standing labels for every family place.
-    Object.entries(A.places).forEach(([id, pl]) => {
-      atlas.ghosts[id] = L.marker([pl.lat, pl.lng], {
-        keyboard: false, zIndexOffset: -500, title: pl.n, alt: pl.n,
-        icon: L.divIcon({ className: "place-ghost", html: `<i></i><span class="lab lab-${esc(pl.lab || "e")}">${esc(pl.n)}</span>`, iconSize: [0, 0] })
-      }).bindPopup(`<div class="pop">${placeHead(pl)}<p class="pop-note">${esc(D.ui.nobody)}</p></div>`, { maxWidth: 280, className: "atlas-popup" }).addTo(map);
-    });
+    $$(".view-tab", root).forEach((b) => b.addEventListener("click", () => { if (b.dataset.view !== atlas.view) { stopPlay(); applyView(b.dataset.view); } }));
+    $("#atlas-whole").addEventListener("click", () => { stopPlay(); setWhole(!atlas.whole); });
+    atlas.panes.forEach((p) => p.away.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      stopPlay();
+      if (b.dataset.more) { setWhole(true); return; }
+      p.hold = true;
+      fitPlaces(p, b.dataset.ids.split(","), true, "look");
+    }));
 
     const range = $("#atlas-range");
     range.addEventListener("input", () => {
@@ -197,27 +224,192 @@
       ticking = true;
       requestAnimationFrame(() => { ticking = false; watchStops(); });
     }, { passive: true });
-    window.addEventListener("resize", () => { map.invalidateSize(); });
+    let lastW = window.innerWidth, refit = null;
+    window.addEventListener("resize", () => {
+      atlas.panes.forEach((p) => { if (paneOn(p)) { p.map.invalidateSize(); queueTidy(p); } });
+      if (window.innerWidth === lastW) return;
+      lastW = window.innerWidth;
+      clearTimeout(refit);
+      refit = setTimeout(() => { if (atlas.whole || atlas.view === "split") { atlas.panes.forEach((p) => { p.fitSig = null; }); frameAll(false); } }, 200);
+    });
 
-    setYear(A.min);
-    markStop(0);
-    atlas.active = 0;
+    atlas.active = visibleStops()[0];
+    applyView(atlas.view, true);
+  }
+
+  function makeMap(pane) {
+    const A = D.atlas;
+    const map = ArchiveBasemap.create(pane.mapEl, { maxZoom: 12, minZoom: 1, seaLabels: A.seas, scrollWheelZoom: false, detailTiles: true, detailFrom: 9 });
+    pane.map = map;
+    const first = A.stops[0];
+    map.setView([first.view[0], first.view[1]], stopZoom(first), { animate: false });
+    // The reader's own pan or zoom holds this frame until the story moves on.
+    pane.mapEl.addEventListener("pointerdown", () => { pane.hold = true; }, true);
+    // A pinch on a trackpad (or the wheel with Ctrl or Cmd held) zooms; a plain scroll still reads down the page.
+    pane.mapEl.addEventListener("wheel", (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      pane.hold = true;
+      pane.wheel += -e.deltaY * (e.deltaMode === 1 ? 0.12 : 0.012);
+      const stepBy = Math.trunc(pane.wheel / 0.25) * 0.25;
+      if (!stepBy) return;
+      pane.wheel -= stepBy;
+      map.setZoomAround(map.mouseEventToContainerPoint(e), map.getZoom() + Math.max(-1, Math.min(1, stepBy)), { animate: false });
+    }, { passive: false });
+    map.on("zoomend", () => { drawPins(pane); queueTidy(pane); });
+    map.on("moveend", () => { queueTidy(pane); });
+  }
+
+  /* Give a frame its line or lines: routes, standing place labels, and a caption when it shows one line of two. */
+  function dressPane(pane, sides) {
+    const A = D.atlas, map = pane.map;
+    pane.sides = sides;
+    pane.lines.forEach((l) => map.removeLayer(l));
+    Object.values(pane.ghosts).forEach((l) => map.removeLayer(l));
+    pane.notes.forEach((l) => l && map.removeLayer(l));
+    Object.values(pane.pins).forEach((e) => map.removeLayer(e.marker));
+    pane.lines = []; pane.ghosts = {}; pane.notes = []; pane.pins = {}; pane.here = {};
+    pane.fitSig = null; pane.awaySig = null; pane.hold = false;
+
+    // Routes: quiet dashed arcs in each line's colour.
+    sides.forEach((side) => {
+      (A.routes[side] || []).forEach(([a, b]) => {
+        const pa = A.places[a], pb = A.places[b];
+        if (!pa || !pb) return;
+        pane.lines.push(L.polyline(ArchiveBasemap.arc([pa.lat, pa.lng], [pb.lat, pb.lng]), {
+          color: atlas.colour[side], weight: 1.1, opacity: 0.55, dashArray: "2 6", interactive: false
+        }).addTo(map));
+      });
+    });
+
+    // Faint standing labels for every place on these lines.
+    Object.entries(A.places).forEach(([id, pl]) => {
+      if (!paneHas(pane, id)) return;
+      pane.ghosts[id] = L.marker([pl.lat, pl.lng], {
+        keyboard: false, zIndexOffset: -500, title: pl.n, alt: pl.n,
+        icon: L.divIcon({ className: "place-ghost", html: `<i></i><span class="lab lab-${esc(pl.lab || "e")}" data-lab="${esc(pl.lab || "e")}">${esc(pl.n)}</span>`, iconSize: [0, 0] })
+      }).bindPopup(`<div class="pop">${placeHead(pl)}<p class="pop-note">${esc(D.ui.nobody)}</p></div>`, { maxWidth: 280, className: "atlas-popup" }).addTo(map);
+    });
+
+    const captioned = atlas.view === "split";
+    pane.cap.hidden = !captioned;
+    pane.cap.innerHTML = captioned ? `<i class="key key-${sides[0]}"></i>${esc(D.ui.legend[sides[0]])}` : "";
+  }
+
+  function applyView(view, initial) {
+    const A = D.atlas;
+    const before = initial ? null : visibleStops().join(",");
+    atlas.view = view;
+    try { localStorage.setItem(VIEW_KEY, view); } catch (_) { /* private mode */ }
+    const stage = $(".atlas-stage");
+    stage.dataset.view = view;
+    $$(".view-tab", stage).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+
+    const [a, b] = atlas.panes;
+    const split = view === "split";
+    b.el.hidden = !split;
+    if (!a.map) makeMap(a);
+    if (split && !b.map) makeMap(b);
+    a.map.invalidateSize({ animate: false });
+    if (split) b.map.invalidateSize({ animate: false });
+    dressPane(a, split ? ["p"] : viewSides(view));
+    if (split) dressPane(b, ["m"]);
+
+    // When one line is read alone, the other line's stops step aside.
+    const els = stopEls(), ticks = $$(".ticks .tick");
+    A.stops.forEach((s, i) => { const ok = stopAllowed(s); els[i].hidden = !ok; ticks[i].hidden = !ok; });
+    const vis = visibleStops();
+    let idx = vis.includes(atlas.active) ? atlas.active : -1;
+    if (idx < 0) {
+      const earlier = vis.filter((i) => A.stops[i].y <= atlas.year);
+      idx = earlier.length ? earlier[earlier.length - 1] : vis[0];
+    }
+    const moved = idx !== atlas.active;
+    atlas.active = idx;
+    markStop(idx);
+    if (initial) setYear(A.stops[idx].y);
+    else if (moved) tweenYear(A.stops[idx].y);
+    else setYear(atlas.year);
+    frameAll(false);
+    // Hiding or restoring stops changes the length of the page: bring the current stop back under the reader's eye.
+    if (!initial && before !== vis.join(",") && $(".atlas-grid").getBoundingClientRect().top < window.innerHeight * 0.5) {
+      atlas.holdUntil = performance.now() + 600;
+      goToStop(idx, false);
+    }
+  }
+
+  function setWhole(on) {
+    atlas.whole = on;
+    const btn = $("#atlas-whole");
+    if (btn) btn.setAttribute("aria-pressed", String(on));
+    $(".atlas-stage").dataset.whole = on ? "1" : "0";
+    atlas.panes.forEach((p) => { p.hold = false; p.fitSig = null; });
+    frameAll(true);
+  }
+
+  function move(pane, centre, zoom, animate) {
+    if (!animate || reduceMotion()) pane.map.setView(centre, zoom, { animate: false });
+    else pane.map.flyTo(centre, zoom, { duration: 1.8, easeLinearity: 0.2 });
+  }
+
+  /* Bring a set of places into one frame, clear of the year and the controls. */
+  function fitPlaces(pane, ids, animate, sig, maxZoom) {
+    const A = D.atlas, map = pane.map;
+    ids = ids.filter((id) => A.places[id]);
+    if (!ids.length) return;
+    pane.fitSig = sig;
+    const pts = ids.map((id) => [A.places[id].lat, A.places[id].lng]);
+    if (pts.length === 1) { move(pane, pts[0], sig === "look" ? 8 : 6.5, animate); return; }
+    const size = map.getSize();
+    const padX = Math.max(30, Math.min(100, size.x * 0.17));
+    const year = $("#atlas-year");
+    const yearH = year ? year.offsetHeight : 60;
+    const top = atlas.view === "split" ? 62 : sig === "whole" && size.x >= 560 ? 48 : Math.min(size.y * 0.3, yearH * 0.8 + 14);
+    // A narrow frame keeps its people clear of the zoom buttons as well.
+    const opt = { paddingTopLeft: [padX, top], paddingBottomRight: [padX, size.x < 300 ? 98 : 52], maxZoom: maxZoom || (sig === "look" ? 10.5 : 7.5) };
+    const bounds = L.latLngBounds(pts);
+    if (!animate || reduceMotion()) map.fitBounds(bounds, Object.assign({ animate: false }, opt));
+    else map.flyToBounds(bounds, Object.assign({ duration: 1.5, easeLinearity: 0.2 }, opt));
+  }
+
+  const occupiedSig = (pane) => { const ids = Object.keys(pane.here); return ids.length ? ids.sort().join("|") : "none"; };
+
+  /* Side by side, each frame keeps its own people in view as the years pass. */
+  function fitOccupied(pane, animate, force) {
+    const sig = occupiedSig(pane);
+    if (!force && sig === pane.fitSig) return;
+    const ids = Object.keys(pane.here);
+    fitPlaces(pane, ids.length ? ids : Object.keys(D.atlas.places).filter((id) => paneHas(pane, id)), animate, sig);
+  }
+
+  function frameAll(animate) {
+    const A = D.atlas;
+    atlas.panes.forEach((pane) => {
+      if (!paneOn(pane) || pane.hold) return;
+      if (atlas.whole) { fitPlaces(pane, Object.keys(A.places).filter((id) => paneHas(pane, id)), animate, "whole"); return; }
+      if (atlas.view === "split") { fitOccupied(pane, animate, true); return; }
+      const stop = A.stops[atlas.active];
+      if (stop) move(pane, [stop.view[0], stop.view[1]], stopZoom(stop), animate);
+    });
   }
 
   function stopZoom(stop) {
-    return stop.view[2] - (isNarrow() ? 0.9 : 0);
+    // The stops were framed for a tall map: step back on a narrow screen, and again on a short one.
+    const pane = atlas.panes[0];
+    const short = pane && pane.map && pane.map.getSize().y < 300;
+    return stop.view[2] - (isNarrow() ? 0.9 : 0) - (short ? 0.4 : 0);
   }
 
   function watchStops() {
-    const stops = $$(".atlas-stops .stop");
+    const stops = stopEls();
     if (!stops.length) return;
     const stage = $(".atlas-stage").getBoundingClientRect();
     const line = isNarrow() ? stage.bottom + (window.innerHeight - stage.bottom) * 0.45 : window.innerHeight * 0.5;
     let current = -1;
-    stops.forEach((el, i) => { if (el.getBoundingClientRect().top <= line) current = i; });
+    stops.forEach((el, i) => { if (!el.hidden && el.getBoundingClientRect().top <= line) current = i; });
     const gridTop = $(".atlas-grid").getBoundingClientRect().top;
     if (gridTop > window.innerHeight) return;
-    if (current < 0) current = 0;
+    if (current < 0) current = visibleStops()[0];
     // After a jump made from elsewhere on the page, keep the chosen year until the reader moves on.
     if (performance.now() < atlas.holdUntil) { atlas.active = current; return; }
     if (current !== atlas.active) {
@@ -228,22 +420,22 @@
 
   function showStop(i) {
     const stop = D.atlas.stops[i];
-    if (!stop || !atlas.map) return;
+    if (!stop || !atlas.panes.length) return;
     markStop(i);
+    atlas.panes.forEach((p) => { if (p.hold) { p.hold = false; p.fitSig = null; } });
     tweenYear(stop.y);
-    const target = [stop.view[0], stop.view[1]];
-    if (reduceMotion()) atlas.map.setView(target, stopZoom(stop));
-    else atlas.map.flyTo(target, stopZoom(stop), { duration: 1.8, easeLinearity: 0.2 });
+    // Side by side, the frames follow their people as the year turns; otherwise the map goes to the stop.
+    if (atlas.view !== "split" || atlas.whole) frameAll(true);
   }
 
   function markStop(i) {
-    $$(".atlas-stops .stop").forEach((el, k) => el.classList.toggle("is-active", k === i));
+    stopEls().forEach((el, k) => el.classList.toggle("is-active", k === i));
     $$(".ticks .tick").forEach((el, k) => el.classList.toggle("is-active", k === i));
   }
 
   function goToStop(i, smooth) {
-    const el = $$(".atlas-stops .stop")[i];
-    if (!el) return;
+    const el = stopEls()[i];
+    if (!el || el.hidden) return;
     const stage = $(".atlas-stage").getBoundingClientRect();
     const offset = isNarrow() ? stage.height + 70 : window.innerHeight * 0.3;
     const y = el.getBoundingClientRect().top + window.scrollY - offset;
@@ -256,14 +448,17 @@
     btn.textContent = D.ui.pause;
     btn.setAttribute("aria-pressed", "true");
     const step = () => {
-      const next = Math.min((atlas.active < 0 ? -1 : atlas.active) + 1, D.atlas.stops.length - 1);
+      const vis = visibleStops();
+      const next = vis.find((i) => i > atlas.active);
+      if (next === undefined) { stopPlay(); return; }
       atlas.auto = true;
       goToStop(next, true);
       setTimeout(() => { atlas.auto = false; }, 900);
-      if (next >= D.atlas.stops.length - 1) { stopPlay(); return; }
+      if (next >= vis[vis.length - 1]) { stopPlay(); return; }
       atlas.timer = setTimeout(step, 6500);
     };
-    if (atlas.active >= D.atlas.stops.length - 1) { atlas.active = -1; goToStop(0, true); atlas.timer = setTimeout(step, 6500); }
+    const vis = visibleStops();
+    if (atlas.active >= vis[vis.length - 1]) { atlas.active = -1; goToStop(vis[0], true); atlas.timer = setTimeout(step, 6500); }
     else step();
   }
 
@@ -296,8 +491,17 @@
     atlas.tween = requestAnimationFrame(frame);
   }
 
+  /* Open the atlas on a given year with every place in view (used by the other rooms). */
+  function atlasJump(year) {
+    stopPlay();
+    atlas.holdUntil = performance.now() + 2500;
+    markStop(-1);
+    setWhole(true);
+    tweenYear(year);
+  }
+
   function setYear(y) {
-    const A = D.atlas;
+    const A = D.atlas, U = atlasUi();
     y = Math.max(A.min, Math.min(A.max, y));
     atlas.year = y;
     const out = $("#atlas-year");
@@ -307,56 +511,59 @@
     if (range) range.style.setProperty("--fill", (((y - A.min) / (A.max - A.min)) * 100).toFixed(2) + "%");
 
     // Who is where.
-    const here = {};
+    const here = {}, tally = { p: 0, m: 0 };
     A.people.forEach((p) => {
       const sp = p.t.find((t) => t[1] <= y && y <= t[2]);
       if (!sp) return;
       (here[sp[0]] = here[sp[0]] || []).push({ p, approx: !!sp[3], note: sp[4] });
+      tally[p.s] = (tally[p.s] || 0) + 1;
     });
-    Object.keys(A.places).forEach((id) => {
-      const list = here[id] || [];
-      const ghost = atlas.ghosts[id] && atlas.ghosts[id].getElement();
-      if (ghost) ghost.classList.toggle("is-covered", list.length > 0);
-      const sig = list.map((x) => x.p.id + (x.approx ? "~" : "")).join("|");
-      const pin = atlas.pins[id];
-      if (!list.length) {
-        if (pin) { atlas.map.removeLayer(pin.marker); delete atlas.pins[id]; }
-        return;
-      }
-      if (pin && pin.sig === sig) { pin.list = list; pin.year = y; return; }
-      if (pin) atlas.map.removeLayer(pin.marker);
-      const pl = A.places[id];
-      const sides = new Set(list.map((x) => x.p.s));
-      const side = sides.size > 1 ? "both" : [...sides][0];
-      const allApprox = list.every((x) => x.approx);
-      const d = Math.round(13 + 5.5 * Math.sqrt(list.length));
-      const marker = L.marker([pl.lat, pl.lng], {
-        title: `${pl.n}: ${list.length}`,
-        alt: `${pl.n}: ${list.length}`,
-        riseOnHover: true,
-        icon: L.divIcon({
-          className: "pin-wrap",
-          iconSize: [0, 0],
-          html: `<span class="pin pin-${side}${allApprox ? " pin-approx" : ""}" style="--d:${d}px"><b>${list.length}</b></span><span class="lab lab-${esc(pl.lab || "e")}" style="--d:${d}px">${esc(pl.n)}</span>`
-        })
-      }).addTo(atlas.map);
-      const entry = { marker, sig, list, year: y };
-      marker.bindPopup(() => pinPopup(id, entry), { maxWidth: 300, minWidth: 220, className: "atlas-popup", autoPanPadding: [24, 24] });
-      atlas.pins[id] = entry;
+    ["p", "m"].forEach((s) => {
+      const el = $("#count-" + s);
+      if (!el) return;
+      const t = tally[s] ? String(tally[s]) : "";
+      if (el.textContent !== t) { el.textContent = t; el.parentNode.title = fill(U.count, { line: D.ui.legend[s], n: tally[s], year: y }); }
     });
 
-    // Places that carry a note rather than a residence.
-    A.notes.forEach((n, i) => {
-      const on = y >= n.from && y <= n.to;
-      if (on && !atlas.notes[i]) {
-        atlas.notes[i] = L.marker([n.lat, n.lng], {
-          title: n.n, alt: n.n,
-          icon: L.divIcon({ className: "pin-wrap", iconSize: [0, 0], html: `<span class="pin-note"></span><span class="lab lab-${esc(n.lab || "e")} lab-note" style="--d:10px">${esc(n.n)}</span>` })
-        }).bindPopup(`<p class="pop-note">${esc(n.text)}</p>`, { maxWidth: 280, className: "atlas-popup" }).addTo(atlas.map);
-      } else if (!on && atlas.notes[i]) {
-        atlas.map.removeLayer(atlas.notes[i]);
-        atlas.notes[i] = null;
+    atlas.panes.forEach((pane) => {
+      if (!paneOn(pane)) return;
+      const mine = {};
+      Object.keys(here).forEach((id) => {
+        const list = here[id].filter((x) => pane.sides.includes(x.p.s));
+        if (list.length) mine[id] = list;
+      });
+      pane.here = mine;
+      Object.keys(pane.ghosts).forEach((id) => {
+        const ghost = pane.ghosts[id].getElement();
+        if (ghost) ghost.classList.toggle("is-covered", !!mine[id]);
+      });
+      drawPins(pane);
+
+      // Places that carry a note rather than a residence.
+      A.notes.forEach((n, i) => {
+        const on = y >= n.from && y <= n.to && (!n.s || pane.sides.includes(n.s));
+        if (on && !pane.notes[i]) {
+          pane.notes[i] = L.marker([n.lat, n.lng], {
+            title: n.n, alt: n.n,
+            icon: L.divIcon({ className: "pin-wrap", iconSize: [0, 0], html: `<span class="pin-note"></span><span class="lab lab-${esc(n.lab || "e")} lab-note" data-lab="${esc(n.lab || "e")}" style="--d:10px">${esc(n.n)}</span>` })
+          }).bindPopup(`<p class="pop-note">${esc(n.text)}</p>`, { maxWidth: 280, className: "atlas-popup" }).addTo(pane.map);
+        } else if (!on && pane.notes[i]) {
+          pane.map.removeLayer(pane.notes[i]);
+          pane.notes[i] = null;
+        }
+      });
+
+      // Say so when a frame is empty, rather than leave a silent map.
+      const none = !Object.keys(mine).length;
+      const text = !none ? "" : pane.sides.length === 1 ? fill(U.nobodyLine, { line: String(D.ui.legend[pane.sides[0]] || "").toLowerCase(), year: y }) : D.ui.nobody;
+      if (pane.empty.textContent !== text) pane.empty.textContent = text;
+      pane.empty.hidden = none ? false : true;
+
+      if (atlas.view === "split" && !atlas.whole && !pane.hold && occupiedSig(pane) !== pane.fitSig) {
+        clearTimeout(pane.fitTimer);
+        pane.fitTimer = setTimeout(() => { if (paneOn(pane) && atlas.view === "split" && !atlas.whole && !pane.hold) fitOccupied(pane, true, false); }, 240);
       }
+      queueTidy(pane);
     });
 
     // The nearest dated event on each side.
@@ -372,6 +579,149 @@
         el.classList.toggle("is-empty", !text);
       }
     });
+  }
+
+  /* One mark per place; places too close to tell apart at this scale share a mark that opens when selected. */
+  function drawPins(pane) {
+    const A = D.atlas, U = atlasUi(), map = pane.map, z = map.getZoom(), y = atlas.year;
+    const items = Object.keys(pane.here)
+      .map((id) => ({ id, list: pane.here[id], pl: A.places[id], pt: map.project([A.places[id].lat, A.places[id].lng], z) }))
+      .sort((a, b) => b.list.length - a.list.length || (a.id < b.id ? -1 : 1));
+    // Places nearer to one another than a mark is wide share a mark (chains of near neighbours join up).
+    const groups = [];
+    items.forEach((it) => {
+      const near = groups.filter((g) => g.items.some((o) => o.pt.distanceTo(it.pt) < 30));
+      if (!near.length) { groups.push({ items: [it] }); return; }
+      near[0].items.push(it);
+      near.slice(1).forEach((o) => { near[0].items.push(...o.items); groups.splice(groups.indexOf(o), 1); });
+    });
+    groups.forEach((g) => g.items.sort((a, b) => b.list.length - a.list.length || (a.id < b.id ? -1 : 1)));
+    const next = {};
+    groups.forEach((g) => {
+      const head = g.items[0], many = g.items.length > 1;
+      const key = g.items.map((it) => it.id).sort().join("+");
+      const list = [].concat(...g.items.map((it) => it.list));
+      const sig = key + ":" + list.map((x) => x.p.id + (x.approx ? "~" : "")).join("|");
+      const old = pane.pins[key];
+      if (old && old.sig === sig) { old.items = g.items; old.list = list; old.year = y; next[key] = old; return; }
+      const sides = new Set(list.map((x) => x.p.s));
+      const side = sides.size > 1 ? "both" : [...sides][0];
+      const allApprox = list.every((x) => x.approx);
+      const d = Math.min(46, Math.round(13 + 5.5 * Math.sqrt(list.length)));
+      const narrow = map.getSize().x < 340;
+      const name = many ? groupName(g.items, narrow) : (narrow && head.pl.sn) || head.pl.n;
+      const label = `${name}: ${list.length}${many && U.closer ? ". " + U.closer : ""}`;
+      const lab = head.pl.lab || "e";
+      // A shared mark sits at the centre of its people, not on any one town.
+      const at = many ? map.unproject(g.items.reduce((c, it) => c.add(it.pt.multiplyBy(it.list.length / list.length)), L.point(0, 0)), z) : [head.pl.lat, head.pl.lng];
+      const marker = L.marker(at, {
+        title: label, alt: label, riseOnHover: true,
+        icon: L.divIcon({
+          className: "pin-wrap" + (many ? " pin-many" : ""),
+          iconSize: [0, 0],
+          html: `<span class="pin pin-${side}${allApprox ? " pin-approx" : ""}" style="--d:${d}px"><b>${list.length}</b></span><span class="lab lab-${esc(lab)}" data-lab="${esc(lab)}" style="--d:${d}px">${esc(name)}</span>`
+        })
+      }).addTo(map);
+      const entry = { marker, sig, items: g.items, list, year: y };
+      if (many) marker.on("click", () => { stopPlay(); pane.hold = true; fitPlaces(pane, entry.items.map((it) => it.id), true, "look"); });
+      else marker.bindPopup(() => pinPopup(head.id, entry), { maxWidth: 300, minWidth: 220, className: "atlas-popup", autoPanPadding: [24, 24] });
+      next[key] = entry;
+    });
+    Object.keys(pane.pins).forEach((k) => { if (next[k] !== pane.pins[k]) map.removeLayer(pane.pins[k].marker); });
+    pane.pins = next;
+  }
+
+  function groupName(items, narrow) {
+    const A = D.atlas, U = atlasUi();
+    const names = items.map((it) => it.pl.n);
+    // Two towns are named outright where there is room; otherwise the mark takes the name of its region.
+    if (items.length === 2 && (names[0] + names[1]).length <= (narrow ? 12 : 20)) return fill(U.and, { a: names[0], b: names[1] });
+    const tally = {};
+    items.forEach((it) => { const g = (A.groups && A.groups[it.pl.g]) || it.pl.n; tally[g] = (tally[g] || 0) + it.list.length; });
+    const gs = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
+    if (gs.length === 1) return gs[0];
+    if (gs.length === 2) return fill(U.and, { a: gs[0], b: gs[1] });
+    return fill(U.andMore, { a: gs[0], n: gs.length - 1 });
+  }
+
+  function queueTidy(pane) {
+    if (pane.tidying) return;
+    pane.tidying = true;
+    requestAnimationFrame(() => { pane.tidying = false; if (paneOn(pane)) tidy(pane); });
+  }
+
+  /* After the frame settles: give each name a place with room, and name whoever is beyond the frame. */
+  function tidy(pane) {
+    const map = pane.map, size = map.getSize();
+    const pins = Object.values(pane.pins).map((e) => ({ marker: e.marker, pt: map.latLngToContainerPoint(e.marker.getLatLng()) }));
+    const inFrame = (r) => r[0] >= 4 && r[2] <= size.x - 4 && r[1] >= 4 && r[3] <= size.y - 4;
+    const hits = (r, q, pad) => q.x > r[0] - pad && q.x < r[2] + pad && q.y > r[1] - pad && q.y < r[3] + pad;
+    const meets = (r, s) => r[0] < s[2] && r[2] > s[0] && r[1] < s[3] && r[3] > s[1];
+    // Corners kept for the zoom buttons and, in the first frame, the whole-map button.
+    const kept = [[size.x - 48, size.y - 100, size.x, size.y]];
+    if (pane === atlas.panes[0]) kept.push([0, size.y - 46, 118, size.y]);
+
+    const place = (marker, pt, strict) => {
+      const el = marker.getElement();
+      const lab = el && el.querySelector(".lab");
+      if (!lab || !lab.offsetWidth) return;
+      if (pt.x < 0 || pt.x > size.x || pt.y < 0 || pt.y > size.y) return;
+      const w = lab.offsetWidth, h = lab.offsetHeight || 16, off = 22;
+      const box = {
+        e: [pt.x + off, pt.y - h / 2, pt.x + off + w, pt.y + h / 2],
+        w: [pt.x - off - w, pt.y - h / 2, pt.x - off, pt.y + h / 2],
+        s: [pt.x - w / 2, pt.y + off - 6, pt.x + w / 2, pt.y + off - 6 + h],
+        n: [pt.x - w / 2, pt.y - off + 6 - h, pt.x + w / 2, pt.y - off + 6]
+      };
+      const first = lab.dataset.lab || "e";
+      const order = [first].concat({ e: ["w", "s", "n"], w: ["e", "s", "n"], n: ["s", "e", "w"], s: ["n", "e", "w"] }[first] || []);
+      const clear = (side) => inFrame(box[side]) && !kept.some((k) => meets(box[side], k)) && !pins.some((p) => p.marker !== marker && hits(box[side], p.pt, 12));
+      const side = (strict && order.find(clear)) || order.find((s) => inFrame(box[s])) || first;
+      const cls = "lab-" + side;
+      if (!lab.classList.contains(cls)) { lab.classList.remove("lab-e", "lab-w", "lab-n", "lab-s"); lab.classList.add(cls); }
+    };
+    pins.forEach((p) => place(p.marker, p.pt, true));
+    pane.notes.filter(Boolean).forEach((m) => place(m, map.latLngToContainerPoint(m.getLatLng()), true));
+    // A standing place name stays in the frame, and gives way when a mark lands on top of it.
+    Object.values(pane.ghosts).forEach((g) => {
+      const pt = map.latLngToContainerPoint(g.getLatLng());
+      place(g, pt, false);
+      const el = g.getElement();
+      if (el) el.classList.toggle("is-near", pins.some((p) => p.pt.distanceTo(pt) < 20));
+    });
+    drawAway(pane, size);
+  }
+
+  /* People placed this year beyond the edge of the frame: named, counted, and pointed to. */
+  function drawAway(pane, size) {
+    const A = D.atlas, U = atlasUi(), map = pane.map;
+    const out = {};
+    Object.keys(pane.here).forEach((id) => {
+      const pl = A.places[id], pt = map.latLngToContainerPoint([pl.lat, pl.lng]);
+      if (pt.x >= 0 && pt.y >= 0 && pt.x <= size.x && pt.y <= size.y) return;
+      const g = pl.g || id;
+      const o = (out[g] = out[g] || { g, ids: [], n: 0, sides: new Set(), x: 0, y: 0 });
+      o.ids.push(id);
+      o.n += pane.here[id].length;
+      pane.here[id].forEach((x) => o.sides.add(x.p.s));
+      o.x += pt.x; o.y += pt.y;
+    });
+    const all = Object.values(out).sort((a, b) => b.n - a.n);
+    const shown = all.slice(0, size.x < 260 ? 2 : 3), rest = all.length - shown.length;
+    shown.forEach((o) => {
+      o.deg = Math.round((Math.atan2(o.y / o.ids.length - size.y / 2, o.x / o.ids.length - size.x / 2) * 180) / Math.PI / 15) * 15;
+      o.side = o.sides.size > 1 ? "both" : [...o.sides][0];
+      const first = A.places[o.ids[0]];
+      o.name = o.ids.length > 1 ? (A.groups && A.groups[o.g]) || first.n : (size.x < 400 && first.sn) || first.n;
+    });
+    const sig = shown.map((o) => [o.name, o.n, o.side, o.deg].join(":")).join("|") + "/" + rest;
+    if (sig === pane.awaySig) return;
+    pane.awaySig = sig;
+    pane.away.hidden = !shown.length;
+    pane.away.setAttribute("aria-label", fill(U.away, { year: atlas.year }));
+    pane.away.innerHTML = shown.map((o) => `
+      <li><button type="button" class="away away-${o.side}" data-ids="${esc(o.ids.join(","))}"><svg class="away-arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style="transform:rotate(${o.deg}deg)"><path d="M1.5 6h8.5M6.6 2.6 10 6 6.6 9.4"/></svg>${esc(o.name)}<b>${o.n}</b></button></li>`).join("")
+      + (rest > 0 ? `<li><button type="button" class="away away-more" data-more="1">${esc(fill(U.more, { n: rest }))}</button></li>` : "");
   }
 
   function placeHead(pl) {
@@ -417,13 +767,9 @@
         ${col("m")}
       `;
       $("#par-atlas").addEventListener("click", () => {
-        stopPlay();
-        atlas.holdUntil = performance.now() + 2500;
         const grid = $(".atlas-grid").getBoundingClientRect().top + window.scrollY - (isNarrow() ? 0 : $(".hub-bar").offsetHeight);
         window.scrollTo({ top: grid, behavior: reduceMotion() ? "auto" : "smooth" });
-        markStop(-1);
-        tweenYear(y.y);
-        if (atlas.map) atlas.map.flyTo([30, 20], isNarrow() ? 1.75 : 2.75, { duration: reduceMotion() ? 0 : 1.6 });
+        if (atlas.panes.length) atlasJump(y.y);
       });
     };
     $$(".par-tab", root).forEach((b) => b.addEventListener("click", () => show(+b.dataset.i)));

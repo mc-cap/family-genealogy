@@ -64,13 +64,24 @@
 
     if (opts.detailTiles) {
       // Street detail for close inspection only; hidden at atlas scale.
+      const from = opts.detailFrom ?? 9;
+      const credit = "&copy; OpenStreetMap contributors &copy; CARTO";
       L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
         subdomains: "abcd",
-        minZoom: opts.detailFrom ?? 9,
+        minZoom: from,
         maxZoom: opts.maxZoom ?? 16,
-        className: "detail-tiles",
-        attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
+        className: "detail-tiles"
       }).addTo(map);
+      // The credit for the street tiles shows only while they are on screen.
+      let credited = false;
+      const creditTiles = () => {
+        const on = map.getZoom() >= from;
+        if (on === credited) return;
+        credited = on;
+        if (on) map.attributionControl.addAttribution(credit); else map.attributionControl.removeAttribution(credit);
+      };
+      map.on("zoomend", creditTiles);
+      map.whenReady(creditTiles);
     }
 
     (opts.seaLabels || []).forEach((s) => {
