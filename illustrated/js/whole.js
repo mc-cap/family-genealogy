@@ -43,7 +43,8 @@
     media,
     entries,
   }) {
-    const { positions, rail, inscriptions } = ex.overview;
+    const { positions, rail, inscriptions, dossiers = [] } = ex.overview;
+    const generation = (p) => p.gen == null ? "Generation to confirm" : "Generation " + p.gen;
     const dx = 188,
       dy = 102,
       cw = 160,
@@ -204,6 +205,18 @@
           `<div class="map-caption ${side}" style="${coords((x + 0.62) * dx, (y + 0.61) * dy)}"><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>`,
       )
       .join("");
+    // Unresolved leads are links to evidence, never pedigree nodes or edges.
+    const notes = dossiers.map((n) => {
+      const at = coords((n.x + 0.62) * dx, (n.y + 0.61) * dy);
+      return `<aside class="branch-notes ${esc(n.side)}" data-notes="${esc(n.line)}" aria-label="${esc(n.heading)} research"
+        style="${at};width:${100 * n.w * dx / W}%;height:${100 * n.h * dy / H}%">
+        <button type="button" data-line="${esc(n.line)}"><strong>${esc(n.heading)}</strong><small>${esc(n.caption)}</small></button>
+        <div><b>Research leads</b>${link("timeline/" + n.side + "/" + n.line, "Timeline →")}</div>
+        ${n.items.map(([name, clue, index]) =>
+          `<a href="#read/${esc(n.side)}-timeline-${index}"><span>${esc(name)}</span><small>${esc(clue)} ›</small></a>`
+        ).join("")}
+      </aside>`;
+    }).join("");
     const ornament = (asset, x, y, width) =>
       `<div class="map-engraving" aria-hidden="true" style="${coords((x + 0.62) * dx, (y + 0.61) * dy)};width:${(100 * width * dx) / W}%">${media(ex.assets[asset])}</div>`;
     const generationCount = Math.max(...family.map((x) => x.gen));
@@ -220,7 +233,7 @@
             <div class="world">
              ${ornament("city", 1.4, 5.08, 3.15)}${ornament("books", 11.42, 2.42, 4.3)}
              <svg class="world-lines" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${graphic.join("")}</svg>
-             ${headings}${nodes}
+             ${headings}${notes}${nodes}
             </div>
           </div>
           <aside class="peek" aria-label="Selected relative" hidden></aside>
@@ -345,6 +358,8 @@
       }
       function resetHighlight() {
         world.classList.toggle("branch-focus", Boolean(branch));
+        for (const el of world.querySelectorAll("[data-notes]"))
+          el.classList.toggle("muted", !!branch && !Array.from(branch).some((id) => member(id).lines.includes(el.dataset.notes)));
         $(".map-notes > strong", box).textContent =
           (branch ? branch.size + " of " : "") + family.length + " people · " + generationCount + " generations";
         for (const [id, b] of buttons) {
@@ -399,17 +414,26 @@
           showAll();
           return;
         }
-        const pts = Array.from(branch, (k) => pos.get(k)),
-          xx = pts.map((p) => p.x),
+        const pts = Array.from(branch, (k) => pos.get(k));
+        const note = dossiers.find((n) => "line/" + n.line === val);
+        if (note) {
+          for (const sign of [-1, 1])
+            pts.push({x: (note.x + 0.62 + sign * (note.w - 0.9) / 2) * dx,
+                      y: (note.y + 0.61 + sign * (note.h - 0.8) / 2) * dy});
+        }
+        const xx = pts.map((p) => p.x),
           yy = pts.map((p) => p.y);
         const xmin = Math.min(...xx),
           xmax = Math.max(...xx),
           ymin = Math.min(...yy),
           ymax = Math.max(...yy);
-        centre(
-          { x: (xmin + xmax) / 2, y: (ymin + ymax) / 2 },
-          Math.min(1.08, ww / (xmax - xmin + dx * 1.11), hh / ((ymax - ymin + dy * 1.5) * maxStretch)),
-        );
+        const widthScale = Math.min(1.08, ww / (xmax - xmin + dx * 1.11));
+        let scale = Math.min(widthScale, hh / ((ymax - ymin + dy * 1.5) * maxStretch));
+        if (note) {
+          scale = widthScale;
+          while (scale > fit && scale * stretch(scale) * (ymax - ymin + dy) > hh) scale -= 0.01;
+        }
+        centre({ x: (xmin + xmax) / 2, y: (ymin + ymax) / 2 }, scale);
       }
       function relativeButton(id) {
         return `<button type="button" class="move-to" data-relative="${esc(id)}">${esc(person(id))}${doubt(id, choiceId) ? " ?" : ""}</button>`;
@@ -445,7 +469,7 @@
         const prose = summary.length > 345 ? summary.substring(0, 340).replace(/\s+\S*$/, "") + "…" : summary;
         const relations = (name, ids) =>
           ids.length ? `<div class="neighbours"><strong>${name}</strong>${ids.map(relativeButton).join("")}</div>` : "";
-        const single = eventsFor[0] || familyStory;
+        const single = eventsFor.find((t) => t.evidence !== "Research lead") || familyStory;
         const firstDoc = p.sourceIds.map(source).find(Boolean);
         const fallback = single
           ? row("read/" + single.id, single.title, single.date || single.years, "", single.side)
@@ -456,14 +480,17 @@
           ? stories.map((s) => row(pageOf(s), s.title, s.place + " · " + s.year, picture(s), s.side)).join("")
           : fallback;
         peek.className = "peek " + p.side;
-        peek.innerHTML = `<header><span class="eyebrow">${esc(group(p.side))} · Generation ${p.gen}</span>${tool("close", "Return to tree", "close")}</header>
+        const note = dossiers.find((n) => n.line === p.line);
+        peek.innerHTML = `<header><span class="eyebrow">${esc(group(p.side))} · ${esc(generation(p))}</span>${tool("close", "Return to tree", "close")}</header>
           <h2>${esc(shortName(id))}</h2>
           ${dates(id) ? `<p class="when">${esc(dates(id))}</p>` : ""}
           ${spouses.length ? `<div class="spouse-row">${marriageKey}<span>${spouses.length === 1 ? "Spouse" : "Spouses"}</span><div>${spouses.map(relativeButton).join("")}</div></div>` : ""}
           ${link("person/" + id, "Full profile & records →", "to-profile")}
+          ${note ? `<button type="button" class="branch-jump" data-line="${esc(note.line)}">${esc(note.heading)} branch &amp; research →</button>` : ""}
           <p class="sketch">${esc(prose)}</p>
           ${highlights ? `<section class="reads"><h3>${stories.length ? "Family stories" : "From the archive"}</h3>${highlights}</section>` : ""}
-          ${relations("Parents", childOf)}${relations("Children", kids)}`;
+          ${relations("Parents", childOf)}${relations("Children", kids)}
+          ${(p.alsoKin || []).map((k) => relations(esc(k.label), [k.id])).join("")}`;
         peek.hidden = false;
         peek.scrollTop = 0;
         ArchiveMedia.hydrate(peek);
@@ -490,9 +517,10 @@
           hits
             .map(
               (p) =>
-                `<button type="button" data-go="${esc(p.id)}">${esc(shortName(p.id))}<small>${esc(dates(p.id) || "Generation " + p.gen)}</small></button>`,
+                `<button type="button" data-go="${esc(p.id)}">${esc(shortName(p.id))}<small>${esc(dates(p.id) || generation(p))}</small></button>`,
             )
-            .join("") || "<p>No matching relatives</p>";
+            .join("") + dossiers.flatMap((n) => n.items.filter(([name]) => match(name, q))
+              .map(([name, clue, index]) => `<button type="button" data-read="${esc(n.side)}-timeline-${index}">${esc(name)}<small>Research lead · ${esc(clue)}</small></button>`)).join("") || "<p>No matching relatives</p>";
         input.setAttribute("aria-expanded", "true");
         results.hidden = false;
         results.scrollTop = 0;
@@ -535,8 +563,17 @@
         opts,
       );
       box.addEventListener("click", (e) => {
+        if (moved && e.detail && e.target.closest(".branch-notes")) {
+          e.preventDefault();
+          return;
+        }
         const b = e.target.closest("button");
         if (!b) return;
+        if (b.dataset.line) {
+          focusBranch("line/" + b.dataset.line);
+          vp.focus({ preventScroll: true });
+        }
+        if (b.dataset.read) location.hash = "read/" + b.dataset.read;
         if (b.dataset.op) command(b.dataset.op);
         if (b.dataset.go) pick(b.dataset.go);
         if (b.dataset.relative) pick(b.dataset.relative);
@@ -558,7 +595,7 @@
           if (e.target === input || results.contains(e.target)) {
             if (e.key === "Enter" && e.target === input) {
               e.preventDefault();
-              pick($("button", results)?.dataset.go);
+              $("button", results)?.click();
             }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();

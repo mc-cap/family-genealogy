@@ -323,6 +323,84 @@ body:has(.whole.expanded) {
 .map-engraving img {
   width: 100%;
 }
+.branch-notes {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-rows: 33% 15% repeat(3, 1fr);
+  padding-inline: calc(var(--cw) * 0.11);
+  border: 1px solid color-mix(in srgb, var(--color) 38%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--paper) 94%, var(--color));
+  font: 500 calc(var(--cw) * 0.135) / 1.05 var(--text);
+}
+#edition .branch-notes button[data-line] {
+  color: var(--color);
+  text-align: left;
+  width: 49%;
+  padding: 0;
+  font: inherit;
+}
+.branch-notes strong {
+  display: block;
+  font: italic 440 1.85em/1 var(--text);
+}
+.branch-notes > div,
+#edition .branch-notes > a {
+  display: flex;
+  gap: 0.2em;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--ink);
+  border-top: 1px solid var(--rule);
+  text-decoration: none;
+}
+.branch-notes > div,
+.branch-notes small {
+  font: 500 0.73em/1.1 var(--sans);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.branch-notes b {
+  font-size: 0.86em;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.branch-notes > div a,
+#edition .branch-notes > a:is(:hover,:focus-visible) span {
+  color: var(--color);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.world:is([data-level="tiny"], [data-level="small"]) .branch-notes {
+  grid-template-rows: 33% 1fr;
+}
+.world:is([data-level="tiny"], [data-level="small"]) .branch-notes > a,
+.world:is([data-level="tiny"], [data-level="small"]) .branch-notes button small,
+.world[data-level="tiny"] .branch-notes b {
+  display: none !important;
+}
+.world:is([data-level="tiny"], [data-level="small"]) .branch-notes > div {
+  font-size: 1.07em;
+  flex-direction: column;
+  justify-content: center;
+}
+.world[data-level="tiny"] .branch-notes > div {
+  font-size: max(6px, 1.7em);
+}
+#edition .peek button.branch-jump {
+  display: block;
+  color: var(--color);
+  padding: 5px 0;
+  font: 500 14px/1.5 var(--sans);
+  text-align: left;
+}
+#edition .peek button.branch-jump:hover {
+  text-decoration: underline;
+}
+.profile .follow + .follow:not(.mapjump) {
+  margin-left: 1.2em;
+}
 #edition button.map-person {
   display: flex;
   align-items: center;
@@ -716,7 +794,8 @@ body:has(.whole.expanded) {
   .panoramic {
     padding-inline: 14px;
   }
-  .mapjump {
+  .mapjump,
+  .profile .follow + .follow:not(.mapjump) {
     display: block;
     margin: 12px 0 0;
   }

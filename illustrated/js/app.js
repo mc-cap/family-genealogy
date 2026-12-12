@@ -371,7 +371,7 @@
     const root = $("#panel-tree");
     const lines = DB.lines || [];
     const people = (DB.people || []).filter((p) => {
-      if (ACTIVE_LINE !== "all" && p.line && p.line !== ACTIVE_LINE) return false;
+      if (ACTIVE_LINE !== "all" && p.line && p.line !== ACTIVE_LINE && !p.alsoLines?.includes(ACTIVE_LINE)) return false;
       if (SEARCH_Q) {
         const blob = (p.name + " " + (p.years || "") + " " + (p.birthPlace || "") + " " + (p.summary || "") + " " + (p.shortBio || "")).toLowerCase();
         return blob.includes(SEARCH_Q);
@@ -477,7 +477,7 @@
 
     const byGen = new Map();
     people.forEach((p) => {
-      const g = p.gen ?? 1;
+      const g = p.gen ?? 0;
       if (!byGen.has(g)) byGen.set(g, []);
       byGen.get(g).push(p);
     });
@@ -566,7 +566,7 @@
                 const direct = /direct/i.test(p.relation || "") || /self/i.test(p.relation || "") ? " is-direct" : "";
                 return `
                   <div class="tree-node ${stClass}${direct}" data-open-person="${esc(p.id)}" style="left:${pt.x}px; top:${pt.y}px; height:${NODE_H}px;">
-                    <div class="tn-gen">Gen ${esc(p.gen)} · ${esc(p.relation || "")}</div>
+                    <div class="tn-gen">${p.gen == null ? "Generation to confirm" : "Gen " + esc(p.gen)} · ${esc(p.relation || "")}</div>
                     <div class="tn-name">${esc(p.name)}</div>
                     <div class="tn-dates">${esc(p.years || "")}</div>
                     <div class="tn-place">${esc(p.birthPlace || "")}</div>
@@ -713,7 +713,7 @@
 
       <div class="person-hero">
         <div class="person-hero-top">
-          <p class="kicker">Generation ${esc(p.gen)} · ${esc(p.relation || "")}</p>
+          <p class="kicker">${p.gen == null ? "Generation to confirm" : "Generation " + esc(p.gen)} · ${esc(p.relation || "")}</p>
           ${statusBadge(p.status)}
         </div>
         <h2>${esc(p.name)}</h2>
@@ -722,7 +722,7 @@
         <div class="vital-grid">
           <div class="vital-box">
             <p class="vb-lbl">Born</p>
-            <p class="vb-val">${esc(p.born || "Not recorded")}</p>
+            <p class="vb-val">${formatProseWithLinks(p.born || "Not recorded")}</p>
           </div>
           <div class="vital-box">
             <p class="vb-lbl">Died</p>
@@ -768,7 +768,8 @@
               ${parents.map((x) => fn(x, "Parent")).join("")}
               ${spouses.map((x) => fn(x, "Spouse")).join("")}
               ${children.map((x) => fn(x, "Child")).join("")}
-              ${(!parents.length && !spouses.length && !children.length) ? '<p class="muted">No linked relatives in this view yet.</p>' : ""}
+              ${(p.alsoKin || []).map((k) => fn(getPerson(k.id), esc(k.label))).join("")}
+              ${(!parents.length && !spouses.length && !children.length && !p.alsoKin?.length) ? '<p class="muted">No linked relatives in this view yet.</p>' : ""}
             </div>
           </div>
         </div>
@@ -806,7 +807,7 @@
   function renderTimeline() {
     const root = $("#panel-timeline");
     const eras = Array.from(new Set((DB.timeline || []).map((e) => e.era).filter(Boolean)));
-    const items = (DB.timeline || []).filter((e) => {
+    const items = (DB.timeline || []).slice().sort((a,b) => (a.order ?? 0) - (b.order ?? 0)).filter((e) => {
       if (TL_ERA !== "all" && e.era !== TL_ERA) return false;
       if (SEARCH_Q) {
         const blob = (e.date + " " + e.title + " " + e.desc).toLowerCase();
@@ -828,7 +829,7 @@
         ${items.map((e) => `
           <div class="tl-item">
             <div>
-              <p class="tl-date">${esc(e.date)}</p>
+              <p class="tl-date">${esc(e.date)}${e.evidence ? " · " + esc(e.evidence) : ""}</p>
               <p class="tl-place">${esc(e.place || "")}</p>
             </div>
             <div>
@@ -918,6 +919,7 @@
           <tr><th>Evidence level</th><td>${statusBadge(s.status || "documented")}</td></tr>
         </tbody>
       </table>
+      ${s.url?.startsWith("https://") ? `<a class="text-btn" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original source ↗</a>` : ""}
       <h4>Archival summary</h4>
       <p>${esc(s.summary || "")}</p>
       ${s.transcription ? `
