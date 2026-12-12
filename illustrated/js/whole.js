@@ -61,26 +61,20 @@
     const coords = (x, y) => `left:${(x / W) * 100}%;top:${(y / H) * 100}%`;
     const partnerKey = (ids) => ids.slice().sort().join("|");
 
-    const graphic = [];
-    const paint = (cls, ids, path, soft = false) =>
+    // A segment belongs to the specific relationships that use it. This lets
+    // the highlight stop at a selected child's fork, even in a large family.
+    const graphic = [],
+      unions = [];
+    const attributes = (from, to) => `data-bond="${esc(from.join(" "))}" data-to="${esc(to.join(" "))}"`;
+    function paint(side, from, to, path, soft = false, kind = "descent") {
       graphic.push(
-        `<path class="line-${cls}${soft ? " tentative" : ""}" data-bond="${esc(ids.join(" "))}" d="${path}"/>`,
+        `<path class="line-${side} ${kind}${soft ? " tentative" : ""}" ${attributes(from, to)} d="${path}"/>`,
       );
-    const dot = (x, y, cls) => graphic.push(`<circle class="join-${cls}" cx="${x}" cy="${y}" r="4.1"/>`);
-    // Draw each partnership once, including unions that have no listed children.
+    }
+    const rings = '<circle cx="-3.8" cy="0" r="5.6"/><circle cx="3.8" cy="0" r="5.6"/>';
+    const marriageKey = `<svg class="ring-key" width="22" height="15" viewBox="-11 -7.5 22 15" aria-hidden="true">${rings}</svg>`;
+
     for (const p of family) {
-      for (const id of p.spouses) {
-        const k = partnerKey([id, p.id]);
-        if (!pos.has(id) || couple.has(k)) continue;
-        const a = pos.get(p.id),
-          b = pos.get(id),
-          x = (a.x + b.x) / 2,
-          y = (a.y + b.y) / 2;
-        const side = member(id).side === p.side ? p.side : "both";
-        couple.set(k, { x, y });
-        paint(side, [p.id, id], `M${a.x},${a.y}L${b.x},${b.y}`);
-        dot(x, y, side);
-      }
       const parents = p.parents.filter((id) => pos.has(id));
       if (parents.length) {
         const key = partnerKey(parents);
@@ -88,34 +82,87 @@
         households.get(key).children.push(p);
       }
     }
+    for (const p of family) {
+      for (const id of p.spouses) {
+        const k = partnerKey([id, p.id]);
+        if (!pos.has(id) || couple.has(k)) continue;
+        const a = pos.get(p.id),
+          b = pos.get(id);
+        const x = (a.x + b.x) / 2,
+          y = (a.y + b.y) / 2;
+        const ids = households.get(k)?.children.map((c) => c.id) || [];
+        const side = member(id).side === p.side ? p.side : "both";
+        couple.set(k, { x, y });
+        // Only partners have a side-to-side link. End it at each card edge.
+        const port = (t) => t.x + (Math.sign(x - t.x) * cw) / 2;
+        paint(side, [p.id], [id, ...ids], `M${port(a)} ${y}H${x}`, false, "marriage");
+        paint(side, [id], [p.id, ...ids], `M${port(b)} ${y}H${x}`, false, "marriage");
+        unions.push(
+          `<g class="union-rings" transform="translate(${x} ${y})" ${attributes([p.id], [id])}><rect x="-9" y="-6" width="18" height="12" rx="5"/>${rings}</g>`,
+        );
+      }
+    }
+
     for (const [key, { parents, children }] of households) {
-      const a = couple.get(key) || pos.get(parents[0]);
+      const joint = couple.get(key);
+      const a = joint || pos.get(parents[0]);
+      const startY = a.y + (joint ? 0 : ch / 2);
       const side = member(parents[0]).side;
-      const familyIds = children.map((c) => c.id);
       const uncertain = (c) => parents.some((id) => doubt(c.id, id));
-      const allSoft = children.every(uncertain);
-      const bond = [...parents, ...familyIds];
+      const line = (kids, path) =>
+        paint(
+          side,
+          parents,
+          kids.map((c) => c.id),
+          path,
+          kids.every(uncertain),
+        );
+      const at = (c) => pos.get(c.id);
+      // Draw a separate arm to each child, always entering from the top.
+      function branch(kids, y) {
+        for (const dir of [-1, 1]) {
+          const ordered = kids.filter((c) => (at(c).x - a.x) * dir > 0).sort((c, d) => dir * (at(c).x - at(d).x));
+          let x = a.x;
+          ordered.forEach((c, i) => {
+            const next = at(c).x;
+            line(ordered.slice(i), `M${x} ${y}H${next}`);
+            x = next;
+          });
+        }
+        for (const c of kids) {
+          const b = at(c);
+          line([c], `M${b.x} ${y}V${b.y - ch / 2}`);
+        }
+      }
       if (parents.includes(rail)) {
-        // Large sibling groups branch alternately from a single vertical stem.
-        const last = Math.max(...children.map((c) => pos.get(c.id).y));
-        paint(side, bond, `M${a.x},${a.y}V${last}`, allSoft);
-        for (const c of children) {
-          const b = pos.get(c.id);
-          if (Math.abs(b.x - a.x) < 0.01) continue;
-          paint(side, [...parents, c.id], `M${a.x},${b.y}H${b.x}`, uncertain(c));
-          dot(a.x, b.y, side);
+        // Stacked siblings each turn down from a fork. A straight line between
+        // facing cards would make two siblings read as a couple.
+        const rows = unique(children.map((c) => at(c).y)).sort((y1, y2) => y1 - y2);
+        let cursor = startY;
+        for (const y of rows) {
+          const shelf = y - dy / 2;
+          line(
+            children.filter((c) => at(c).y >= y),
+            `M${a.x} ${cursor}V${shelf}`,
+          );
+          branch(
+            children.filter((c) => at(c).y === y),
+            shelf,
+          );
+          cursor = shelf;
         }
         continue;
       }
-      const top = Math.min(...children.map((c) => pos.get(c.id).y));
-      const joint = (a.y + top) * 0.5;
-      const xs = [a.x, ...children.map((c) => pos.get(c.id).x)];
-      paint(side, bond, `M${a.x} ${a.y}V${joint} M${Math.min(...xs)} ${joint}H${Math.max(...xs)}`, allSoft);
-      for (const c of children) {
-        const b = pos.get(c.id);
-        paint(side, [...parents, c.id], `M${b.x} ${joint}V${b.y}`, uncertain(c));
+      const top = Math.min(...children.map((c) => at(c).y));
+      if (children.length === 1 && Math.abs(at(children[0]).x - a.x) < 0.01) {
+        line(children, `M${a.x} ${startY}V${top - ch / 2}`);
+        continue;
       }
+      const shelf = (a.y + top) / 2;
+      line(children, `M${a.x} ${startY}V${shelf}`);
+      branch(children, shelf);
     }
+    graphic.push(...unions);
     const shortName = (id) => {
       if (!member(id).living) return person(id);
       return member(id)
@@ -178,7 +225,7 @@
           </div>
           <aside class="peek" aria-label="Selected relative" hidden></aside>
         </div>
-        <div class="map-notes"><strong>${family.length} people · ${generationCount} generations</strong><div><span class="p">Paternal</span><span class="m">Maternal</span><span class="dashed-note">Unconfirmed</span></div><small>Drag to move · Pinch or use + to zoom · Select a name</small></div>
+        <div class="map-notes"><strong>${family.length} people · ${generationCount} generations</strong><div><span class="p">Paternal</span><span class="m">Maternal</span><span class="marriage-note">${marriageKey}Spouses</span><span class="dashed-note">Unconfirmed</span></div><small>Drag to move · Pinch or use + to zoom · Select a name</small></div>
       </div>
     </section>`;
     let last = null;
@@ -193,7 +240,8 @@
       const buttons = new Map(Array.from(world.querySelectorAll("[data-id]"), (el) => [el.dataset.id, el]));
       const bonds = Array.from(world.querySelectorAll("[data-bond]"), (el) => ({
         el,
-        ids: el.dataset.bond.split(" "),
+        from: el.dataset.bond.split(" "),
+        to: el.dataset.to.split(" "),
       }));
       let x = 0,
         y = 0,
@@ -246,6 +294,23 @@
         atFit = false;
         draw();
       }
+      // If a phone can show the pair together, preserve their connection and
+      // leave space for the selected outline. Never undo a reader's zoom.
+      function focusRelative(id, scale) {
+        const point = pos.get(id),
+          partners = member(id).spouses.filter((key) => pos.has(key));
+        const { width } = visible();
+        if (partners.length === 1) {
+          const partner = pos.get(partners[0]);
+          const span = Math.abs(point.x - partner.x) + cw;
+          const together = (width - 18) / span;
+          if (together >= 0.66 && scale <= together + 0.001 && span * scale > width * 0.58) {
+            centre({ x: (point.x + partner.x) / 2, y: point.y }, scale);
+            return;
+          }
+        }
+        centre(point, scale);
+      }
       function size() {
         const oldW = ww,
           oldH = hh,
@@ -256,7 +321,8 @@
         bg = maxStretch;
         fit = Math.min(ww / W, hh / (H * bg));
         if (!oldW || atFit) showAll();
-        else centre(choiceId ? pos.get(choiceId) : center, z);
+        else if (choiceId) focusRelative(choiceId, z);
+        else centre(center, z);
       }
       function showAll() {
         z = fit;
@@ -278,22 +344,29 @@
         else draw();
       }
       function resetHighlight() {
+        world.classList.toggle("branch-focus", Boolean(branch));
+        $(".map-notes > strong", box).textContent =
+          (branch ? branch.size + " of " : "") + family.length + " people · " + generationCount + " generations";
         for (const [id, b] of buttons) {
           b.classList.remove("pathnode", "selected");
           b.setAttribute("aria-pressed", "false");
           b.classList.toggle("muted", Boolean(branch && !branch.has(id)));
         }
-        for (const { el, ids } of bonds) {
+        for (const { el, from, to } of bonds) {
           el.classList.remove("lit");
-          el.classList.toggle("muted", !!branch && !ids.some((id) => branch.has(id)));
+          el.classList.toggle("muted", !!branch && ![...from, ...to].some((id) => branch.has(id)));
         }
       }
       function highlight(id) {
-        const trail = new Set(paths.get(id) || [id]);
+        const route = paths.get(id) || [id];
+        const trail = new Set(route);
+        const steps = new Set(route.slice(1).map((v, i) => partnerKey([route[i], v])));
         for (const t of trail) buttons.get(t)?.classList.add("pathnode");
         buttons.get(id).setAttribute("aria-pressed", "true");
         buttons.get(id).classList.add("selected");
-        for (const { el, ids } of bonds) if (ids.filter((t) => trail.has(t)).length >= 2) el.classList.add("lit");
+        for (const { el, from, to } of bonds) {
+          if (from.some((a) => to.some((b) => steps.has(partnerKey([a, b]))))) el.classList.add("lit");
+        }
       }
       function leavePeek(restore = true) {
         choiceId = null;
@@ -335,7 +408,7 @@
           ymax = Math.max(...yy);
         centre(
           { x: (xmin + xmax) / 2, y: (ymin + ymax) / 2 },
-          Math.min(1.08, ww / (xmax - xmin + dx * 1.3), hh / ((ymax - ymin + dy * 1.5) * maxStretch)),
+          Math.min(1.08, ww / (xmax - xmin + dx * 1.11), hh / ((ymax - ymin + dy * 1.5) * maxStretch)),
         );
       }
       function relativeButton(id) {
@@ -385,15 +458,21 @@
         peek.className = "peek " + p.side;
         peek.innerHTML = `<header><span class="eyebrow">${esc(group(p.side))} · Generation ${p.gen}</span>${tool("close", "Return to tree", "close")}</header>
           <h2>${esc(shortName(id))}</h2>
-          <p class="when">${esc(dates(id))}</p>
+          ${dates(id) ? `<p class="when">${esc(dates(id))}</p>` : ""}
+          ${spouses.length ? `<div class="spouse-row">${marriageKey}<span>${spouses.length === 1 ? "Spouse" : "Spouses"}</span><div>${spouses.map(relativeButton).join("")}</div></div>` : ""}
           ${link("person/" + id, "Full profile & records →", "to-profile")}
           <p class="sketch">${esc(prose)}</p>
           ${highlights ? `<section class="reads"><h3>${stories.length ? "Family stories" : "From the archive"}</h3>${highlights}</section>` : ""}
-          ${relations("Parents", childOf)}${relations("Spouses", spouses)}${relations("Children", kids)}`;
+          ${relations("Parents", childOf)}${relations("Children", kids)}`;
         peek.hidden = false;
         peek.scrollTop = 0;
         ArchiveMedia.hydrate(peek);
-        if (!restore) centre(pos.get(id), Math.max(z, ww < 720 ? 0.88 : 0.95));
+        if (!restore) {
+          const { width } = visible();
+          const pair = spouses.length === 1 ? pos.get(spouses[0]) : null;
+          const across = pair ? (width - 18) / (Math.abs(pos.get(id).x - pair.x) + cw) : Infinity;
+          focusRelative(id, Math.max(z, Math.min(width < 720 ? 0.88 : 0.95, Math.max(0.68, across))));
+        }
         $("button", peek).focus({ preventScroll: true });
       }
       function hideResults() {
@@ -567,6 +646,7 @@
       );
       size();
       if (focus && member(focus)) openPerson(focus);
+      else if (focus && lines.has(focus)) focusBranch("line/" + focus);
       else if (last && last.ww === ww && last.hh === hh) {
         focusBranch(last.branch);
         if (last.choiceId) {

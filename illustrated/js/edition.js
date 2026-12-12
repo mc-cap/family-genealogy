@@ -72,7 +72,7 @@
       db.lines.forEach((l) => lines.set(l.id, { ...l, side }));
       for (const item of db.people) {
         const old = member(item.id);
-        const x = old || { ...item, side, children: [], lines: [item.line] };
+        const x = old || { ...item, side, children: [], lines: [item.line, ...(item.alsoLines || [])] };
         if (old) {
           for (const f of ["parents", "spouses", "sourceIds", "biography", "roles"])
             x[f] = list([...(x[f] || []), ...(item[f] || [])]);

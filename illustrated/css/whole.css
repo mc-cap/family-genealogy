@@ -218,15 +218,63 @@ body:has(.whole.expanded) {
 .world-lines .tentative {
   stroke-dasharray: 3 3;
 }
-.world-lines circle {
+
+.world-lines .marriage {
+  stroke: #996525;
+  stroke-width: 1.65;
+}
+.union-rings rect {
+  fill: var(--paper);
   stroke: none;
-  fill: var(--ink-soft);
 }
-.world-lines .join-p {
-  fill: var(--cypress);
+.union-rings circle,
+.ring-key {
+  fill: none;
+  stroke: #90601f;
+  stroke-width: 1.7;
 }
-.world-lines .join-m {
-  fill: var(--rust);
+.union-rings circle {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.35;
+}
+.world[data-level="tiny"] .union-rings {
+  display: none;
+}
+.world[data-level="small"] .union-rings circle {
+  stroke-width: 0.98;
+}
+.world[data-level="tiny"] .world-lines .marriage {
+  stroke-width: 1.35;
+}
+.ring-key {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 0.38em;
+}
+.spouse-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.44rem;
+  font: 14px/1.33 var(--sans);
+  margin: 0.3rem 0;
+  color: var(--ink-soft);
+}
+.spouse-row svg {
+  align-self: flex-start;
+  margin: 9px 0 0;
+}
+#edition .spouse-row button {
+  font: 19px/1.35 var(--text);
+  padding: 0.23rem 0;
+  color: var(--color);
+  display: block;
+  text-align: left;
+}
+#edition .spouse-row button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 .world-lines .lit {
   stroke: #a4651c;
@@ -234,6 +282,11 @@ body:has(.whole.expanded) {
 }
 .world .muted {
   opacity: 0.23;
+}
+.world.branch-focus .map-caption,
+.world.branch-focus .map-engraving,
+#edition .map-person.map-root.muted:not(:hover, :focus-visible, .selected) {
+  opacity: 0.2;
 }
 .map-caption,
 .map-engraving,
@@ -381,7 +434,7 @@ body:has(.whole.expanded) {
 .map-notes > div {
   gap: 1.5rem;
 }
-.map-notes > div span:before {
+.map-notes > div span:not(.marriage-note):before {
   content: "";
   display: inline-block;
   vertical-align: middle;
@@ -390,7 +443,7 @@ body:has(.whole.expanded) {
   height: 10px;
   background: var(--color);
 }
-.map-notes span.dashed-note:before {
+.map-notes > div span.dashed-note:before {
   width: 28px;
   height: 1px;
   border-top: 1px dashed currentColor;
@@ -703,5 +756,50 @@ body:has(.whole.expanded) {
     inset: 0 0 0 auto;
     width: 42%;
     max-height: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .map-notes > div {
+    gap: 0.75rem;
+  }
+  .map-notes > div span.dashed-note:before {
+    width: 16px;
+  }
+  .map-notes > div .ring-key {
+    width: 18px;
+    margin-right: 4px;
+  }
+  .map-notes > div span:not(.marriage-note):before {
+    margin-right: 5px;
+  }
+  #edition .spouse-row button {
+    font-size: 17px;
+  }
+  .spouse-row {
+    gap: 0 6px;
+    margin: 0.1rem 0;
+  }
+  .spouse-row svg {
+    margin-top: 7px;
+    width: 18px;
+  }
+}
+@media (max-width: 400px) {
+  .map-notes > div {
+    gap: 9px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px) {
+  .map-notes > div {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .map-notes > div span:not(.marriage-note):before {
+    margin-right: 3px;
+  }
+  .map-notes > div span.dashed-note:before {
+    width: 11px;
   }
 }
