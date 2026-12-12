@@ -323,70 +323,83 @@ body:has(.whole.expanded) {
 .map-engraving img {
   width: 100%;
 }
-.branch-notes {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: grid;
-  grid-template-rows: 33% 15% repeat(3, 1fr);
-  padding-inline: calc(var(--cw) * 0.11);
-  border: 1px solid color-mix(in srgb, var(--color) 38%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--paper) 94%, var(--color));
-  font: 500 calc(var(--cw) * 0.135) / 1.05 var(--text);
+.whole,
+.branch-index {
+  scroll-margin-top: calc(var(--bar-h, 66px) + 8px);
 }
-#edition .branch-notes button[data-line] {
-  color: var(--color);
-  text-align: left;
-  width: 49%;
+#edition .world button.branch-notes {
   padding: 0;
-  font: inherit;
-}
-.branch-notes strong {
-  display: block;
-  font: italic 440 1.85em/1 var(--text);
-}
-.branch-notes > div,
-#edition .branch-notes > a {
-  display: flex;
-  gap: 0.2em;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--ink);
-  border-top: 1px solid var(--rule);
-  text-decoration: none;
-}
-.branch-notes > div,
-.branch-notes small {
-  font: 500 0.73em/1.1 var(--sans);
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-.branch-notes b {
-  font-size: 0.86em;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-}
-.branch-notes > div a,
-#edition .branch-notes > a:is(:hover,:focus-visible) span {
   color: var(--color);
+  pointer-events: auto;
+  text-align: center;
+}
+.world.branch-focus .branch-notes:not(.muted) {
+  opacity: 1;
+}
+.branch-notes:is(:hover,:focus-visible) strong {
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.12em;
 }
-.world:is([data-level="tiny"], [data-level="small"]) .branch-notes {
-  grid-template-rows: 33% 1fr;
+.branch-links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(12px, 3vw, 40px);
+  border-top: 1px solid var(--rule);
+  font: 500 15px/1.25 var(--sans);
+  color: var(--cypress);
 }
-.world:is([data-level="tiny"], [data-level="small"]) .branch-notes > a,
-.world:is([data-level="tiny"], [data-level="small"]) .branch-notes button small,
-.world[data-level="tiny"] .branch-notes b {
-  display: none !important;
+#edition .branch-links button,
+#edition .branch-links a,
+#edition .branch-index button {
+  font: inherit;
+  text-decoration: none;
+  padding: 12px 0;
+  color: var(--cypress);
 }
-.world:is([data-level="tiny"], [data-level="small"]) .branch-notes > div {
-  font-size: 1.07em;
-  flex-direction: column;
-  justify-content: center;
+#edition .branch-links :is(button,a):is(:focus-visible,:hover),
+#edition .branch-index :is(a,button):is(:hover,:focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
-.world[data-level="tiny"] .branch-notes > div {
-  font-size: max(6px, 1.7em);
+.branch-index[hidden] {display: none}
+.branch-index {padding-block: 1em 2em}
+.branch-index .group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 1.5em 0 1em;
+}
+#edition .branch-index .group-heading h2 {margin: 0}
+.branch-index .households {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  column-gap: 2em;
+}
+.branch-index .households section {border-top: 1px solid var(--rule);padding-block: 1.4em}
+#edition .branch-index .households h3 {font: 500 clamp(24px,2vw,34px)/1.12 var(--text);margin: 0.45em 0 0.7em}
+.branch-index .households ol {list-style: none;padding: 0;margin: 0}
+.branch-index .households li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 9px;
+  padding-block: 0.52em;
+  border-top: 1px solid var(--hair);
+  font: 500 20px/1.25 var(--text);
+}
+.branch-index .households li span {font: 400 15px/1.4 var(--sans);color: var(--ink-soft)}
+.branch-index .ring-key {width: 17px;margin-right: 0.42em}
+#edition .branch-index .households a {text-decoration: none;color: inherit}
+#edition .branch-index .households li > a {color: var(--cypress)}
+@media (max-width: 560px) {
+  .branch-links {justify-content: space-between;gap: 4px;font-size: clamp(12px,3.5vw,15px)}
+  .whole:not(.expanded):has(.branch-links:not([hidden])) .world-window {height: max(342px, calc(100svh - 367px))}
+  .branch-index .households li {font-size: 19px}
+  .branch-index .households li span {font-size: 14px}
 }
 #edition .peek button.branch-jump {
   display: block;
@@ -446,6 +459,38 @@ body:has(.whole.expanded) {
 }
 .world[data-level="tiny"] .map-caption small {
   display: none;
+}
+.map-person .fit-name,
+#edition .world.compact-labels .map-person:not(.muted) :is(.mono-name,.small-name,.full-name) {
+  display: none;
+}
+#edition .world.compact-labels .map-person:not(.muted) .fit-name {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 1px;
+}
+.world.compact-labels .fit-name :is(b,small) {
+  display: block;
+  font: 500 min(13px, calc((var(--cw) - 5px) / var(--em)), calc(var(--ch) * 0.4)) / 1.15 Arial, sans-serif;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.world.compact-labels .fit-name small {
+  font-size: min(10px, calc((var(--cw) - 5px) / var(--em)), calc(var(--ch) * 0.32));
+  opacity: 0.87;
+}
+#edition .world.compact-labels .union-rings {
+  display: initial;
+}
+.world.compact-labels .union-rings circle {
+  transform: scaleY(var(--ring-scale));
+  stroke-width: 0.84;
+}
+.world.compact-labels .branch-notes strong {
+  font-size: calc(var(--cw) * 0.48);
 }
 .world[data-level="tiny"] .map-caption strong {
   font-size: max(10px, calc(52px * var(--area)));

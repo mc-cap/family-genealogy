@@ -768,7 +768,8 @@
               ${parents.map((x) => fn(x, "Parent")).join("")}
               ${spouses.map((x) => fn(x, "Spouse")).join("")}
               ${children.map((x) => fn(x, "Child")).join("")}
-              ${(p.alsoKin || []).map((k) => fn(getPerson(k.id), esc(k.label))).join("")}
+              ${(p.siblings || []).map((id) => fn(getPerson(id), esc(p.alsoKin?.find((k) => k.id === id)?.label || "Sibling"))).join("")}
+              ${(p.alsoKin || []).filter((k) => !p.siblings?.includes(k.id)).map((k) => fn(getPerson(k.id), esc(k.label))).join("")}
               ${(!parents.length && !spouses.length && !children.length && !p.alsoKin?.length) ? '<p class="muted">No linked relatives in this view yet.</p>' : ""}
             </div>
           </div>

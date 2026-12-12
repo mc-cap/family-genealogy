@@ -21,7 +21,9 @@
   /* Resolve a picture reference to something an <img> can show. */
   function url(ref, thumb) {
     if (!isRef(ref)) return Promise.resolve(ref);
-    const id = ref.slice(2) + (thumb ? "t" : "");
+    // Small WebP originals serve directly as thumbnails.
+    const base = ref.slice(2);
+    const id = base + (thumb && !base.startsWith("w") ? "t" : "");
     if (!cache.has(id)) {
       cache.set(id, (async () => {
         if (!keyPromise) throw new Error("locked");
@@ -30,7 +32,7 @@
         if (!resp.ok) throw new Error("missing");
         const buf = new Uint8Array(await resp.arrayBuffer());
         const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(0, 12) }, key, buf.subarray(12));
-        return URL.createObjectURL(new Blob([plain], { type: "image/jpeg" }));
+        return URL.createObjectURL(new Blob([plain], { type: base.startsWith("w") ? "image/webp" : "image/jpeg" }));
       })());
       cache.get(id).catch(() => cache.delete(id));
     }

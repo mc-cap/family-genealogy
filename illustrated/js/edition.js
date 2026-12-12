@@ -109,6 +109,9 @@
         if (member(spouse) && !member(spouse).spouses.includes(x.id)) member(spouse).spouses.push(x.id);
     }
     for (const x of studies) x.side = member(x.people[0]).side;
+    for (const x of family) {
+      if (x.childOrder) x.children.sort((a,b) => x.childOrder.indexOf(a) - x.childOrder.indexOf(b));
+    }
     // A family can confirm kinship before the exact line of descent is known.
     const adjacent = (x) => list([...x.parents, ...x.children, ...x.spouses, ...(x.alsoKin || []).map((k) => k.id)]).filter(member);
     const kinLabel = (from, to) => member(from)?.alsoKin?.find((k) => k.id === to)?.label;
@@ -211,7 +214,7 @@
         row(
           "person/" + id,
           person(id),
-          [dates(id), kinLabel(base, id), base && doubt(base, id) ? "Under review" : ""].filter(Boolean).join("  ·  "),
+          [dates(id), member(id).contextLabel, kinLabel(base, id), base && doubt(base, id) ? "Under review" : ""].filter(Boolean).join("  ·  "),
           "",
           member(id).side,
         ),
@@ -282,7 +285,7 @@
       return (
         `<div id="cover">${parallel()}</div>` +
         wrap(`<div class="section-top"><h2>From the archive</h2>${link("stories", "All " + studies.length + " stories →")}</div>
-        <div class="tiles">${[0, 1, 2, 3, 6, 12].map((i) => card(studies[i])).join("")}</div>
+        <div class="tiles">${[0, 1, 2, 3, 6, studies.length - 1].map((i) => card(studies[i])).join("")}</div>
         <nav class="numbers" aria-label="Explore the archive">${stats.map(([n, t, u]) => `<a href="#${u}"><b>${n}</b>${t}</a>`).join("")}</nav>
         <div class="doorways">${sides.map((k, i) => `<div class="${k}">${eye(group(k) + " line")}<h2>${esc(label(k))}</h2><p>${esc(h.archives.cards[i].route)}</p>${link("family/" + k, "See the family →")}<a href="${h.sides[k].base}">Original archive →</a></div>`).join("")}</div>`)
       );
@@ -452,7 +455,7 @@
       row(
         "person/" + x.id,
         person(x.id),
-        [dates(x.id), lines.get(x.line)?.short].filter(Boolean).join("   /   "),
+        [dates(x.id), x.contextLabel || lines.get(x.line)?.short].filter(Boolean).join("   /   "),
         "",
         x.side,
       );
@@ -494,7 +497,7 @@
       return wrap(
         `<div class="backrule">${link("full-tree", "←  Family tree")}${link("family/" + x.side + "/" + x.line, lines.get(x.line)?.short || "All lines")}</div>
       <div class="profile">${eye(group(x.side) + " · " + generation(x.gen) + "  /  " + status(x.status))}<h1>${esc(person(id))}</h1>
-      ${person(id) !== x.name && !x.living ? `<p>${esc(x.name)}</p>` : ""}<p>${esc(x.living ? x.years : dates(x.id))}</p>${treeLink} ${link("full-tree/" + id, "Find in full tree →", "follow mapjump")}
+      ${person(id) !== x.name && !x.living ? `<p>${esc(x.name)}</p>` : ""}<p>${esc([x.contextLabel, x.living ? x.years : dates(x.id)].filter(Boolean).join(" · "))}</p>${treeLink} ${link("full-tree/" + id, "Find in full tree →", "follow mapjump")}
       ${hasNotes(x.line) ? link("full-tree/" + x.line, lines.get(x.line).short + " branch →", "follow") : ""}</div>
       ${path.length > 1 ? `<div class="routebox">${eye("Connection to " + person(ex.root))}<div>${way}</div></div>` : ""}
       <div class="two"><div>${about}
@@ -511,7 +514,8 @@
             : ""
         }
         ${deck("Parents", peopleRows(x.parents, id))}${deck("Spouses", peopleRows(x.spouses, id))}${deck("Children", peopleRows(x.children, id))}
-        ${deck("Family connections", peopleRows((x.alsoKin || []).map((k) => k.id), id))}
+        ${deck("Siblings", peopleRows(x.siblings || [], id))}
+        ${deck("Family connections", peopleRows((x.alsoKin || []).map((k) => k.id).filter((k) => !x.siblings?.includes(k)), id))}
         ${deck("In the timeline", relatedEvents.filter((t) => t.evidence !== "Research lead").map(readingRow).join(""))}
         ${deck("Research leads", relatedEvents.filter((t) => t.evidence === "Research lead").map(readingRow).join(""))}
         ${deck(
@@ -652,6 +656,7 @@
     }
     function record(r) {
       const relevant = studies.filter((s) => s.refs.includes(r.id));
+      const groupNote = ex.overview.dossiers?.find((n) => n.records?.some(([ref]) => ref === r.id));
       const img = r.image
         ? `<button class="docimage" data-action="zoom" data-record="${r.id}">${media(r.image, r.title, false, true)}<span>Enlarge scan  ⤢</span></button>`
         : "";
@@ -663,6 +668,7 @@
       ${r.transcription ? deck("From the record", `<div class="transcript">${cite(r.transcription)}</div>`) : ""}
       ${plate ? deck("Reading the page", textBlock([plate.note, ...plate.spots.filter((t) => t.key).flatMap((t) => [t.o, t.e])])) : ""}
       </div><div>${deck("Reference", textBlock([r.archive]))}
+      ${groupNote ? deck("Follow the chart", row("full-tree/" + groupNote.line, groupNote.heading + " family tree", groupNote.caption, "", groupNote.side) + recordRows(groupNote.records.map(([ref]) => ref).filter((ref) => ref !== r.id))) : ""}
       ${r.url?.startsWith("https://") ? `<a class="follow" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original source ↗</a>` : ""}
       ${deck("In the stories", relevant.map((s) => row(pageOf(s), s.title, s.place + " · " + s.year, picture(s), s.side)).join(""))}
       ${deck("Related people", peopleRows(family.filter((x) => x.sourceIds.includes(r.id)).map((x) => x.id)))}

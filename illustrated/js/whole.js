@@ -135,7 +135,7 @@
           line([c], `M${b.x} ${y}V${b.y - ch / 2}`);
         }
       }
-      if (parents.includes(rail)) {
+      if (parents.includes(rail) || parents.some((id) => ex.overview.rails?.includes(id))) {
         // Stacked siblings each turn down from a fork. A straight line between
         // facing cards would make two siblings read as a couple.
         const rows = unique(children.map((c) => at(c).y)).sort((y1, y2) => y1 - y2);
@@ -172,6 +172,7 @@
     };
     const first = (id) => shortName(id).split(/[\s,]/)[0].split("-")[0];
     const datesLabel = (id) => {
+      if (member(id).treeTag) return member(id).treeTag;
       const d = dates(id);
       if (d.length <= 23) return d;
       const start = member(id).born || "";
@@ -179,6 +180,18 @@
       if (y && !/uncertain|active|before|after|bapt|fl\./i.test(start))
         return start.slice(0, 22).includes(y[0]) ? "Born " + (/c\.|circa|about/i.test(start) ? "c. " : "") + y[0] : "";
       return "";
+    };
+    // Size the two lines independently so even long given names stay intact
+    // on the smallest branch cards. Measure once, never during a gesture.
+    const ruler = document.createElement("canvas").getContext("2d");
+    if (ruler) ruler.font = "500 100px Arial, sans-serif";
+    const fitName = (name) => {
+      const [given, ...surname] = name.split(/\s+/);
+      const sizeLine = (line, tag) => {
+        const width = ruler ? ruler.measureText(line).width / 100 : line.length * 0.62;
+        return `<${tag} style="--em:${(width + 0.12).toFixed(3)}">${esc(line)}</${tag}>`;
+      };
+      return `<span class="fit-name">${sizeLine(given, "b")}${surname.length ? sizeLine(surname.join(" "), "small") : ""}</span>`;
     };
     const nodes = family
       .map((p) => {
@@ -192,10 +205,10 @@
           .map((w) => w[0])
           .slice(0, 2)
           .join("");
-        const label = [full, dates(p.id)].filter(Boolean).join(" · ");
+        const label = [full, p.contextLabel, dates(p.id)].filter(Boolean).join(" · ");
         return `<button type="button" class="map-person ${p.side} ${p.id === ex.root ? "map-root" : ""}" style="${coords(x, y)}" aria-label="${esc(label)}" aria-pressed="false" data-id="${esc(p.id)}" title="${esc(label)}">
        <span class="mono-name">${esc(initials)}</span><span class="small-name">${esc(tiny)}</span>
-       <span class="full-name">${esc(full)}</span><span class="years-name">${esc(datesLabel(p.id))}</span>
+       <span class="full-name">${esc(full)}</span><span class="years-name">${esc(datesLabel(p.id))}</span>${fitName(full)}
        ${stories.length ? '<i class="has-tale"></i>' : ""}</button>`;
       })
       .join("");
@@ -205,18 +218,27 @@
           `<div class="map-caption ${side}" style="${coords((x + 0.62) * dx, (y + 0.61) * dy)}"><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>`,
       )
       .join("");
-    // Unresolved leads are links to evidence, never pedigree nodes or edges.
+    // The branch label stays clear of the parent lines at every zoom.
     const notes = dossiers.map((n) => {
       const at = coords((n.x + 0.62) * dx, (n.y + 0.61) * dy);
-      return `<aside class="branch-notes ${esc(n.side)}" data-notes="${esc(n.line)}" aria-label="${esc(n.heading)} research"
-        style="${at};width:${100 * n.w * dx / W}%;height:${100 * n.h * dy / H}%">
-        <button type="button" data-line="${esc(n.line)}"><strong>${esc(n.heading)}</strong><small>${esc(n.caption)}</small></button>
-        <div><b>Research leads</b>${link("timeline/" + n.side + "/" + n.line, "Timeline →")}</div>
-        ${n.items.map(([name, clue, index]) =>
-          `<a href="#read/${esc(n.side)}-timeline-${index}"><span>${esc(name)}</span><small>${esc(clue)} ›</small></a>`
-        ).join("")}
-      </aside>`;
+      return `<button type="button" class="branch-notes map-caption ${esc(n.side)}" data-notes="${esc(n.line)}"
+        data-line="${esc(n.line)}" style="${at}"><strong>${esc(n.heading)}</strong><small>${esc(n.caption)}</small></button>`;
     }).join("");
+    // On narrow screens the chart is an overview. The groups below it give
+    // each name a full-sized link in the order used by the source document.
+    function indexFor(n) {
+      const entry = (id) => link("person/" + id, shortName(id));
+      const sections = n.groups.map(([title, parents, ids, ref], i) => {
+        const children = ids.map((id) => {
+          const spouse = member(id).spouses.filter(member);
+          return `<li>${entry(id)}${spouse.length ? `<span>${marriageKey}${spouse.map(entry).join(" · ")}</span>` : ""}</li>`;
+        });
+        return `<section aria-label="${esc(title)}"><span class="eyebrow">${link("source/" + ref, "Chart " + ref)} · ${ids.length} children</span>
+          <h3>${parents.map(entry).join(" &amp; ")}</h3><ol>${children.join("")}</ol></section>`;
+      });
+      return `<div class="group-heading"><h2>${esc(n.heading)} families</h2>${link("story/" + n.story, "Read the story →", "follow")}</div>
+        <div class="households">${sections.join("")}</div><button type="button" data-op="backchart">Back to the tree ↑</button>`;
+    }
     const ornament = (asset, x, y, width) =>
       `<div class="map-engraving" aria-hidden="true" style="${coords((x + 0.62) * dx, (y + 0.61) * dy)};width:${(100 * width * dx) / W}%">${media(ex.assets[asset])}</div>`;
     const generationCount = Math.max(...family.map((x) => x.gen));
@@ -228,6 +250,7 @@
           <select id="pick-branch" aria-label="Focus on a branch">${choice("all", "All branches", true)}${choice("p", "Paternal line")}${choice("m", "Maternal line")}${[...lines.values()].map((l) => choice("line/" + l.id, l.short)).join("")}</select>
           <div class="whole-actions">${tool("me", "Find me on the tree", "person", "Me")}${tool("minus", "Zoom out", "minus")}<span class="magnification"></span>${tool("plus", "Zoom in", "plus")}${tool("fit", "Fit all people in view", "fit", "Fit all")}${tool("expand", "Expand tree", "expand")}</div>
         </div>
+        <nav class="branch-links" aria-label="Branch documents" hidden></nav>
         <div class="world-window">
           <div class="world-viewport" tabindex="0" role="group" aria-label="Family tree with ${family.length} people. Drag to pan, pinch to zoom or use the arrow and plus and minus keys.">
             <div class="world">
@@ -240,10 +263,13 @@
         </div>
         <div class="map-notes"><strong>${family.length} people · ${generationCount} generations</strong><div><span class="p">Paternal</span><span class="m">Maternal</span><span class="marriage-note">${marriageKey}Spouses</span><span class="dashed-note">Unconfirmed</span></div><small>Drag to move · Pinch or use + to zoom · Select a name</small></div>
       </div>
+      <div class="branch-index" tabindex="-1" hidden></div>
     </section>`;
     let last = null;
     function mount(root, focus) {
       const box = $(".whole", root),
+        branchLinks = $(".branch-links", box),
+        index = $(".branch-index", root),
         vp = $(".world-viewport", box),
         world = $(".world", box),
         peek = $(".peek", box),
@@ -270,6 +296,12 @@
       // Use the extra height of portrait screens for breathing space at overview scale.
       let maxStretch = 1;
       function stretch(scale) {
+        if (!branchLinks.hidden && ww < 720 && scale < 0.55) {
+          // Keep the whole household in frame while using the extra height
+          // on portrait screens for names. Return to natural spacing on zoom.
+          const room = Math.min(3.8, hh / (5.58 * dy * scale));
+          return 1 + Math.max(0, room - 1) * clamp((0.55 - scale) / 0.24, 0, 1);
+        }
         return 1 + (maxStretch - 1) * clamp(1 - (scale - fit) / 0.54, 0, 1);
       }
       const live = new AbortController(),
@@ -293,6 +325,8 @@
         world.style.setProperty("--ch", ch * sy + "px");
         world.style.setProperty("--type", clamp(6.4, (z < 0.54 ? 25 : 18) * z, 27) + "px");
         world.style.setProperty("--area", Math.sqrt(sx * sy));
+        world.style.setProperty("--ring-scale", sx / sy);
+        world.classList.toggle("compact-labels", !branchLinks.hidden && z >= 0.17 && z < 0.54);
         world.dataset.level = z < 0.235 ? "tiny" : z < 0.54 ? "small" : z < 0.8 ? "medium" : "large";
         $(".magnification", box).textContent = Math.round(z * 100) + "%";
         $("[data-op=minus]", box).disabled = z <= fit + 0.0001;
@@ -358,6 +392,13 @@
       }
       function resetHighlight() {
         world.classList.toggle("branch-focus", Boolean(branch));
+        const active = branch && dossiers.find((n) => filter.value === "line/" + n.line);
+        index.hidden = branchLinks.hidden = !active;
+        if (active && index.dataset.line !== active.line) {
+          index.dataset.line = active.line;
+          index.innerHTML = indexFor(active);
+          branchLinks.innerHTML = `<button type="button" data-op="families">Families ↓</button>${active.records.map(([ref, title]) => link("source/" + ref, title)).join("")}${link("timeline/" + active.side + "/" + active.line, "Timeline →")}`;
+        }
         for (const el of world.querySelectorAll("[data-notes]"))
           el.classList.toggle("muted", !!branch && !Array.from(branch).some((id) => member(id).lines.includes(el.dataset.notes)));
         $(".map-notes > strong", box).textContent =
@@ -396,7 +437,8 @@
         }
         previous = null;
       }
-      function focusBranch(val) {
+      function focusBranch(val, manual = false) {
+        if (manual) history.replaceState(null, "", val.startsWith("line/") ? "#full-tree/" + val.slice(5) : "#full-tree");
         leavePeek(false);
         filter.value = val;
         branch =
@@ -416,11 +458,6 @@
         }
         const pts = Array.from(branch, (k) => pos.get(k));
         const note = dossiers.find((n) => "line/" + n.line === val);
-        if (note) {
-          for (const sign of [-1, 1])
-            pts.push({x: (note.x + 0.62 + sign * (note.w - 0.9) / 2) * dx,
-                      y: (note.y + 0.61 + sign * (note.h - 0.8) / 2) * dy});
-        }
         const xx = pts.map((p) => p.x),
           yy = pts.map((p) => p.y);
         const xmin = Math.min(...xx),
@@ -483,14 +520,15 @@
         const note = dossiers.find((n) => n.line === p.line);
         peek.innerHTML = `<header><span class="eyebrow">${esc(group(p.side))} · ${esc(generation(p))}</span>${tool("close", "Return to tree", "close")}</header>
           <h2>${esc(shortName(id))}</h2>
-          ${dates(id) ? `<p class="when">${esc(dates(id))}</p>` : ""}
+          ${dates(id) || p.contextLabel ? `<p class="when">${esc([p.contextLabel, dates(id)].filter(Boolean).join(" · "))}</p>` : ""}
           ${spouses.length ? `<div class="spouse-row">${marriageKey}<span>${spouses.length === 1 ? "Spouse" : "Spouses"}</span><div>${spouses.map(relativeButton).join("")}</div></div>` : ""}
           ${link("person/" + id, "Full profile & records →", "to-profile")}
-          ${note ? `<button type="button" class="branch-jump" data-line="${esc(note.line)}">${esc(note.heading)} branch &amp; research →</button>` : ""}
+          ${note ? `<button type="button" class="branch-jump" data-line="${esc(note.line)}">${esc(note.heading)} tree &amp; family charts →</button>` : ""}
           <p class="sketch">${esc(prose)}</p>
           ${highlights ? `<section class="reads"><h3>${stories.length ? "Family stories" : "From the archive"}</h3>${highlights}</section>` : ""}
           ${relations("Parents", childOf)}${relations("Children", kids)}
-          ${(p.alsoKin || []).map((k) => relations(esc(k.label), [k.id])).join("")}`;
+          ${(p.alsoKin || []).map((k) => relations(esc(k.label), [k.id])).join("")}
+          ${relations(p.alsoKin?.length ? "Other siblings" : "Siblings", (p.siblings || []).filter((id) => !p.alsoKin?.some((k) => k.id === id)))}`;
         peek.hidden = false;
         peek.scrollTop = 0;
         ArchiveMedia.hydrate(peek);
@@ -512,15 +550,14 @@
           hideResults();
           return;
         }
-        const hits = family.filter((p) => match([person(p.id), p.name, dates(p.id), p.birthPlace].join(" "), q));
+        const hits = family.filter((p) => match([person(p.id), p.name, p.aka, p.contextLabel, dates(p.id), p.birthPlace].join(" "), q));
         results.innerHTML =
           hits
             .map(
               (p) =>
-                `<button type="button" data-go="${esc(p.id)}">${esc(shortName(p.id))}<small>${esc(dates(p.id) || generation(p))}</small></button>`,
+                `<button type="button" data-go="${esc(p.id)}">${esc(shortName(p.id))}<small>${esc(p.contextLabel || dates(p.id) || generation(p))}</small></button>`,
             )
-            .join("") + dossiers.flatMap((n) => n.items.filter(([name]) => match(name, q))
-              .map(([name, clue, index]) => `<button type="button" data-read="${esc(n.side)}-timeline-${index}">${esc(name)}<small>Research lead · ${esc(clue)}</small></button>`)).join("") || "<p>No matching relatives</p>";
+            .join("") || "<p>No matching relatives</p>";
         input.setAttribute("aria-expanded", "true");
         results.hidden = false;
         results.scrollTop = 0;
@@ -545,7 +582,12 @@
         if (cmd === "plus" || cmd === "minus")
           adjust(z * (cmd === "plus" ? 1.45 : 1 / 1.45), c.width / 2, c.height / 2);
         else if (cmd === "me") pick(ex.root);
-        else if (cmd === "fit") focusBranch("all");
+        else if (cmd === "fit") focusBranch("all", true);
+        else if (cmd === "families") {
+          if (box.classList.contains("expanded")) expand();
+          index.scrollIntoView({ block: "start" });
+          index.focus({ preventScroll: true });
+        }
         else if (cmd === "expand") expand();
         else if (cmd === "close") {
           leavePeek();
@@ -554,7 +596,13 @@
       }
       input.addEventListener("input", find);
       input.addEventListener("focus", find);
-      filter.onchange = () => focusBranch(filter.value);
+      filter.onchange = () => focusBranch(filter.value, true);
+      index.addEventListener("click", (e) => {
+        if (e.target.closest("[data-op=backchart]")) {
+          box.scrollIntoView({ block: "start" });
+          vp.focus({ preventScroll: true });
+        }
+      }, opts);
       document.addEventListener(
         "pointerdown",
         (e) => {
@@ -570,10 +618,9 @@
         const b = e.target.closest("button");
         if (!b) return;
         if (b.dataset.line) {
-          focusBranch("line/" + b.dataset.line);
+          focusBranch("line/" + b.dataset.line, true);
           vp.focus({ preventScroll: true });
         }
-        if (b.dataset.read) location.hash = "read/" + b.dataset.read;
         if (b.dataset.op) command(b.dataset.op);
         if (b.dataset.go) pick(b.dataset.go);
         if (b.dataset.relative) pick(b.dataset.relative);
