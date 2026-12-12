@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Private Family Archive</title>
+  <link rel="icon" href="data:," />
+  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/cormorant-garamond-latin-300-normal.woff2" crossorigin />
+  <link rel="stylesheet" href="../assets/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="../css/styles.css?v=3.0" />
+  <link rel="stylesheet" href="../css/edition.css?v=3.0" />
+</head>
+<body data-archive="m" data-vault="./data/genealogy.enc" data-root="../">
+
+  <div class="vault-gate" id="vault-gate">
+    <div class="vault-box">
+      <div class="bookplate"><svg class="sprig" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 60" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M7 57Q26 28 56 11M23 37Q20 21 9 12M33 28Q42 23 56 26M26 35Q40 40 50 39"/><g fill="currentColor" stroke="none"><path d="M23 35C9 32 5 22 4 9Q24 14 23 35M37 24C39 12 48 6 64 3Q57 21 37 24M31 31Q44 16 65 29Q44 36 31 31M25 37Q50 31 55 43Q35 46 25 37M27 31Q20 13 35 1Q37 18 27 31"/></g><path stroke="var(--limestone)" stroke-width=".95" d="M22 34L8 15M27 30L32 8M39 23L57 8M34 30L57 28M28 37L48 41"/></svg></div>
+      <div class="vb-kicker">Private collection</div>
+      <h1>The Family Archive</h1>
+      <form id="vault-form">
+        <label for="vault-password">Family password</label>
+        <input type="password" id="vault-password" autocomplete="current-password" required />
+        <label class="vault-remember"><input type="checkbox" id="vault-remember" />Remember this device</label>
+        <button type="submit" class="btn-ink">Open the archive <span aria-hidden="true">→</span></button>
+        <div class="vault-error" id="vault-error" role="status"></div>
+      </form>
+      <noscript>Please turn on JavaScript to read the encrypted archive.</noscript>
+    </div>
+  </div>
+
+  <div id="app-shell" style="display:none;">
+    <header class="hub-bar arch-bar">
+      <a class="back" href="../">&larr; Family Archive</a>
+      <div class="bar-search">
+        <input type="search" id="global-search" placeholder="Search people, towns, records, dates" aria-label="Search this archive" />
+      </div>
+      <button class="lock-btn" id="lock-btn" type="button">Lock archive</button>
+    </header>
+
+    <div class="masthead">
+      <p class="kicker" id="mh-kicker"></p>
+      <h1 id="mh-title"></h1>
+      <p class="masthead-sub" id="mh-sub"></p>
+      <p class="masthead-meta" id="mh-meta"></p>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Archive sections">
+      <button class="nav-tab active" data-tab="story">The story</button>
+      <button class="nav-tab" data-tab="map">Map and houses</button>
+      <button class="nav-tab" data-tab="tree">Family tree</button>
+      <button class="nav-tab" data-tab="timeline">Timeline</button>
+      <button class="nav-tab" data-tab="vault">Document vault <span class="nav-count" id="count-docs">0</span></button>
+      <button class="nav-tab" data-tab="essays">Notable figures <span class="nav-count" id="count-essays">0</span></button>
+      <button class="nav-tab" data-tab="ledger">Research ledger <span class="nav-count" id="count-ledger">0</span></button>
+    </nav>
+
+    <main class="archive-main">
+      <section class="tab-panel active" data-panel="story" id="panel-story"></section>
+      <section class="tab-panel" data-panel="map" id="panel-map"></section>
+      <section class="tab-panel" data-panel="tree" id="panel-tree"></section>
+      <section class="tab-panel" data-panel="timeline" id="panel-timeline"></section>
+      <section class="tab-panel" data-panel="vault" id="panel-vault"></section>
+      <section class="tab-panel" data-panel="essays" id="panel-essays"></section>
+      <section class="tab-panel" data-panel="ledger" id="panel-ledger"></section>
+      <section class="tab-panel" id="person-detail-panel"></section>
+    </main>
+
+    <footer class="site-footer" id="site-footer"></footer>
+  </div>
+
+  <div class="modal-backdrop" id="doc-modal">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="doc-modal-title">
+      <div class="modal-head">
+        <div>
+          <div class="modal-kicker" id="doc-modal-kicker"></div>
+          <h3 id="doc-modal-title"></h3>
+        </div>
+        <button class="modal-close" type="button">Close</button>
+      </div>
+      <div class="modal-content" id="doc-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/leaflet/leaflet.js"></script>
+  <script src="../js/media.js?v=3.0"></script>
+  <script src="../js/vault.js?v=3.0"></script>
+  <script src="../js/basemap.js?v=3.0"></script>
+  <script src="../js/app.js?v=3.0"></script>
+</body>
+</html>

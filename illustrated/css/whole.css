@@ -1,0 +1,707 @@
+/* Zoomable tree. The scene scales independently of its reading panel. */
+.mapjump {
+  margin-left: 1.6rem;
+}
+#edition .panoramic {
+  padding-top: clamp(14px, 1.4vw, 26px);
+}
+#edition .panoramic h1 {
+  font-size: clamp(38px, 3.65vw, 66px);
+}
+.panoramic .pagehead {
+  padding-bottom: clamp(10px, 1vw, 18px);
+}
+.whole {
+  background: var(--limestone);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.whole [hidden] {
+  display: none !important;
+}
+.whole.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1800;
+  height: 100dvh;
+  padding: 0 1.2vw;
+  overflow: hidden;
+}
+body:has(.whole.expanded) {
+  overflow: hidden;
+}
+.whole-tools,
+.map-notes,
+.whole-actions,
+.who-find,
+.peek > header,
+.map-notes > div {
+  display: flex;
+  align-items: center;
+}
+.whole-tools,
+.map-notes {
+  font: 14px/1.25 var(--sans);
+  color: var(--ink-soft);
+}
+.whole-tools {
+  gap: 18px;
+  position: relative;
+  z-index: 4;
+  padding: 7px 0;
+}
+.whole-actions {
+  margin-left: auto;
+  gap: 6px;
+}
+#edition .whole-actions button,
+#edition .peek header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: 14px var(--sans);
+  color: var(--ink);
+  min-width: 40px;
+  min-height: 42px;
+  padding: 0 8px;
+}
+#edition .whole-actions button:hover,
+#edition .peek header button:hover {
+  background: var(--limestone-deep);
+  color: var(--cypress);
+}
+.whole-actions button[data-op="me"],
+.whole-actions button[data-op="fit"] {
+  position: relative;
+  margin-right: 10px;
+}
+.whole-actions button[data-op="me"]:after,
+.whole-actions button[data-op="fit"]:after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  height: 22px;
+  width: 1px;
+  background: var(--hair-strong);
+}
+.magnification {
+  text-align: center;
+  min-width: 3.6em;
+  font-variant-numeric: tabular-nums;
+}
+.who-find {
+  position: relative;
+  width: min(24vw, 328px);
+  gap: 10px;
+}
+.who-find > svg {
+  flex: none;
+}
+.who-find input,
+#pick-branch {
+  appearance: auto;
+  font: 16px var(--sans);
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  padding: 0;
+  max-width: 100%;
+  min-width: 0;
+  height: 40px;
+}
+.who-find input {
+  width: 100%;
+}
+.who-find input::placeholder {
+  color: var(--ink-soft);
+}
+#pick-branch {
+  width: min(22vw, 260px);
+  border-radius: 0;
+}
+#who-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: max(100%, 340px);
+  max-height: min(45vh, 420px);
+  overflow: auto;
+  background: var(--paper);
+  box-shadow: 0 10px 25px #3a342021;
+  padding: 0 16px;
+  border: 1px solid var(--rule);
+}
+#edition #who-list button {
+  display: block;
+  width: 100%;
+  font: 19px/1.2 var(--text);
+  text-align: left;
+  min-height: 50px;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+#edition #who-list small {
+  display: block;
+  font: 13px/1.4 var(--sans);
+  color: var(--ink-soft);
+}
+#edition #who-list button:hover {
+  color: var(--cypress);
+  text-decoration: underline;
+}
+#who-list p {
+  padding: 12px 0;
+  margin: 0;
+}
+.world-window {
+  border-block: 1px solid var(--rule);
+  height: max(450px, calc(100svh - var(--bar-h) - clamp(80px, 6.4vw, 122px) - 117px));
+  min-height: 0;
+  position: relative;
+}
+.expanded .world-window {
+  height: auto;
+  flex: 1;
+}
+.world-viewport {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  overflow: clip;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background-color: var(--paper);
+  background-image: radial-gradient(#c4bbab50 0.6px, transparent 0.75px);
+  background-size: 18px 18px;
+  isolation: isolate;
+}
+.world-viewport:focus-visible {
+  outline-offset: -2px;
+}
+.world,
+.world-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.world {
+  will-change: transform;
+}
+.world-lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1.15;
+}
+.world-lines path {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.line-p {
+  stroke: #507364;
+}
+.line-m {
+  stroke: #b27354;
+}
+.line-both {
+  stroke: #605842;
+}
+.world-lines .tentative {
+  stroke-dasharray: 3 3;
+}
+.world-lines circle {
+  stroke: none;
+  fill: var(--ink-soft);
+}
+.world-lines .join-p {
+  fill: var(--cypress);
+}
+.world-lines .join-m {
+  fill: var(--rust);
+}
+.world-lines .lit {
+  stroke: #a4651c;
+  stroke-width: 2.35;
+}
+.world .muted {
+  opacity: 0.23;
+}
+.map-caption,
+.map-engraving,
+.map-person {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.map-caption,
+.map-engraving {
+  pointer-events: none;
+}
+.map-caption {
+  color: var(--color);
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1;
+}
+.map-caption strong {
+  display: block;
+  font: italic 380 calc(51px * var(--area)) / 1 var(--text);
+  letter-spacing: -0.035em;
+}
+.map-caption small {
+  display: block;
+  font: 600 max(9px, calc(20px * var(--area))) / 1.3 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  margin-top: 0.56em;
+}
+.map-engraving {
+  mix-blend-mode: multiply;
+  opacity: 0.62;
+}
+.map-engraving img {
+  width: 100%;
+}
+#edition button.map-person {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3px;
+  width: var(--cw);
+  height: var(--ch);
+  color: var(--color);
+  border: 1px solid color-mix(in srgb, var(--color) 66%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color) 5%, var(--paper));
+  font: 480 var(--type) / 1.04 var(--text);
+  padding: 0 0.15em;
+  letter-spacing: -0.025em;
+  text-align: center;
+}
+.map-person.both {
+  --color: #554523;
+}
+.map-person .years-name {
+  font: 400 clamp(12px, calc(var(--type) * 0.7), 17px) / 1.1 var(--sans);
+  letter-spacing: 0;
+}
+.map-person .full-name,
+.map-person .small-name {
+  max-width: 100%;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
+}
+.map-person .mono-name,
+.map-person .small-name,
+.world:not([data-level="large"]) .years-name,
+.world:is([data-level="tiny"], [data-level="small"]) .full-name {
+  display: none;
+}
+.world[data-level="tiny"] .mono-name,
+.world[data-level="small"] .small-name {
+  display: block;
+}
+.world[data-level="tiny"] .map-caption small {
+  display: none;
+}
+.world[data-level="tiny"] .map-caption strong {
+  font-size: max(10px, calc(52px * var(--area)));
+}
+.world[data-level="tiny"] .world-lines path {
+  stroke-width: 0.85;
+}
+#edition .world[data-level="tiny"] button.map-person {
+  font: 500 clamp(7px, calc(49px * var(--area)), 12px) / 1 var(--sans);
+  letter-spacing: -0.03em;
+  padding: 0;
+}
+#edition .world[data-level="small"] button.map-person {
+  font-size: var(--type);
+  font-weight: 520;
+}
+#edition .world[data-level="small"] .small-name {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-top: 0.1em;
+}
+#edition .map-person.map-root,
+#edition .map-person.selected,
+#edition .map-person:hover,
+#edition .map-person:focus-visible {
+  background: var(--color);
+  color: var(--paper);
+  opacity: 1;
+  z-index: 2;
+}
+#edition .map-person.pathnode {
+  border-color: #966029;
+  box-shadow: 0 0 0 1px #966029;
+}
+#edition .map-person.selected {
+  outline: 2px solid #966029;
+  outline-offset: 3px;
+}
+#edition .world-viewport.moving,
+#edition .world-viewport.moving button {
+  cursor: grabbing;
+}
+.map-person .has-tale {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.world:is([data-level="tiny"], [data-level="small"]) .has-tale {
+  display: none;
+}
+.map-notes {
+  min-height: 48px;
+  gap: 28px;
+  justify-content: space-between;
+  padding: 10px 0;
+  flex-wrap: wrap;
+}
+.map-notes > div {
+  gap: 1.5rem;
+}
+.map-notes > div span:before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 0.45rem;
+  width: 10px;
+  height: 10px;
+  background: var(--color);
+}
+.map-notes span.dashed-note:before {
+  width: 28px;
+  height: 1px;
+  border-top: 1px dashed currentColor;
+  background: none;
+}
+.map-notes small {
+  font-size: 13px;
+}
+.map-notes strong {
+  font-weight: 500;
+}
+.peek {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  padding: 0 24px 24px;
+  width: min(385px, 41%);
+  background: var(--paper);
+  border-left: 1px solid var(--rule);
+  box-shadow: -5px 0 20px #2520120c;
+  z-index: 2;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.35;
+}
+.peek > header {
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+  padding: 6px 0 4px;
+  z-index: 1;
+}
+.peek .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.13em;
+}
+#edition .peek header button {
+  margin-right: -8px;
+}
+#edition .peek h2 {
+  font-size: clamp(30px, 2.38vw, 42px);
+  margin-top: 0.2em;
+  color: var(--color);
+}
+.peek .when {
+  margin: 0.3em 0 0.85em;
+  color: var(--ink-soft);
+  font-size: 17px;
+}
+.peek .sketch {
+  font-size: 18px;
+  margin-bottom: 0.55em;
+  white-space: pre-line;
+}
+.peek .to-profile {
+  display: inline-block;
+  padding: 0.2em 0 0.7em;
+  color: var(--color);
+}
+#edition .peek .to-profile,
+#edition .neighbours button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+#edition .peek .reads h3 {
+  font-size: 24px;
+  margin: 1em 0 0.5em;
+}
+#edition .peek .reads .ed-row {
+  padding: 13px 0;
+  gap: 10px;
+}
+#edition .peek .reads .ed-row > span {
+  display: none;
+}
+#edition .peek .reads .ed-row h3 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.1;
+}
+.peek .ed-row img {
+  width: 68px;
+  height: 52px;
+}
+#edition .peek .ed-row .eyebrow {
+  font-size: 10px;
+}
+.neighbours {
+  padding: 14px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-top: 1px solid var(--hair);
+}
+.neighbours strong {
+  font: 600 13px var(--sans);
+  margin-bottom: 6px;
+}
+#edition .peek .neighbours button {
+  padding: 6px 0;
+  min-height: 36px;
+  color: var(--color);
+  text-align: left;
+  font-size: 18px;
+}
+@media (max-width: 1100px) {
+  .map-notes small {
+    display: none;
+  }
+  .panoramic .folio-tabs {
+    gap: 1.2rem;
+  }
+  .panoramic .folio-tabs a {
+    font-size: 14px;
+  }
+}
+@media (max-width: 900px) {
+  #edition .panoramic {
+    padding-top: 17px;
+  }
+  .panoramic .pagehead {
+    gap: 0;
+  }
+  .panoramic .folio-tabs {
+    white-space: nowrap;
+    gap: 1rem;
+  }
+  .world-window {
+    height: max(430px, calc(100svh - 252px));
+  }
+  .whole-tools {
+    gap: 10px;
+  }
+  #edition .whole-actions button {
+    padding: 0 3px;
+    min-width: 36px;
+  }
+  .whole-actions button[data-op] span {
+    display: none;
+  }
+  .whole-actions button[data-op="fit"] span {
+    display: inline;
+  }
+  .map-notes {
+    font-size: 13px;
+    gap: 12px;
+  }
+  #pick-branch {
+    width: 22vw;
+    font-size: 15px;
+  }
+}
+@media (max-width: 780px) {
+  .peek {
+    top: auto;
+    width: 100%;
+    max-height: 54%;
+    border-left: none;
+    border-top: 1px solid var(--rule);
+    box-shadow: 0 -4px 14px #25201208;
+    padding: 0 18px 24px;
+  }
+  .peek > header {
+    padding: 0;
+  }
+  #edition .peek h2 {
+    font-size: 27px;
+    margin-top: 0;
+  }
+  .peek .when {
+    margin-bottom: 0.4em;
+  }
+  .peek .sketch {
+    font-size: 17px;
+  }
+  .peek .to-profile {
+    font-size: 17px;
+  }
+  .whole-actions {
+    gap: 1px;
+  }
+  #who-list {
+    max-width: calc(100vw - 40px);
+  }
+}
+@media (max-width: 650px) {
+  #edition .panoramic h1 {
+    font-size: 35px;
+  }
+  .panoramic .pagehead {
+    display: block;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+  .panoramic .folio-tabs,
+  .trees .folio-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    display: flex !important;
+    overflow: auto;
+    scrollbar-width: thin;
+    gap: 18px;
+  }
+  .panoramic .folio-tabs a,
+  .trees .folio-tabs a {
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .whole-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 12px;
+    padding: 0;
+  }
+  .whole-tools > * {
+    min-width: 0;
+  }
+  .who-find {
+    width: auto;
+    gap: 5px;
+  }
+  .who-find input,
+  #pick-branch {
+    font-size: 16px;
+  }
+  #pick-branch {
+    width: 100%;
+  }
+  .whole-actions {
+    margin: 0;
+    grid-column: 1/-1;
+    justify-content: space-between;
+    border-top: 1px solid var(--hair);
+  }
+  .whole-actions button[data-op] span {
+    display: inline;
+    font-size: 14px;
+  }
+  .magnification {
+    font-size: 14px;
+  }
+  .world-window {
+    height: max(390px, calc(100svh - 325px));
+  }
+  .map-notes {
+    gap: 7px;
+    justify-content: center;
+    text-align: center;
+    margin-top: 5px;
+  }
+  .map-notes > div {
+    gap: 0.9rem;
+  }
+  .map-notes small {
+    display: block;
+    font-size: 12px;
+  }
+  .map-notes > strong {
+    width: 100%;
+  }
+  .whole.expanded {
+    padding: env(safe-area-inset-top, 0) 10px env(safe-area-inset-bottom, 0);
+  }
+  .whole.expanded .map-notes {
+    display: none;
+  }
+  .panoramic {
+    padding-inline: 14px;
+  }
+  .mapjump {
+    display: block;
+    margin: 12px 0 0;
+  }
+}
+@media (max-width: 370px) {
+  .who-find input,
+  #pick-branch {
+    font-size: 15px;
+  }
+  .whole-actions button[data-op="me"] span {
+    display: none;
+  }
+  .map-notes > div {
+    font-size: 12px;
+  }
+}
+@media (max-height: 560px) {
+  .whole.expanded .map-notes {
+    display: none;
+  }
+  .whole.expanded .whole-tools {
+    display: flex;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .whole.expanded .who-find {
+    max-width: 40%;
+  }
+  .whole.expanded .whole-actions button span,
+  .whole.expanded #pick-branch {
+    display: none;
+  }
+  .whole.expanded .whole-actions button {
+    padding: 0;
+  }
+  .whole.expanded .peek {
+    inset: 0 0 0 auto;
+    width: 42%;
+    max-height: none;
+  }
+}
