@@ -65,7 +65,11 @@
     const story = (k) => studies.find((x) => x.key === k);
     const pageOf = (x) => x.special || "story/" + x.key;
     const media = (ref, alt = "", thumb = false, eager = false) => ArchiveMedia.tag(ref, { alt, thumb, eager });
-    const picture = (s, eager = false) => media(ex.assets[s.art] || source(s.art)?.image, "", !ex.assets[s.art], eager);
+    const picture = (s, eager = false) => {
+      const ref = ex.assets[s.art] || source(s.art)?.image;
+      if (ref) return media(ref, "", !ex.assets[s.art], eager);
+      return `<span class="date-plate" aria-hidden="true"><i>${esc(s.year)}</i></span>`;
+    };
     const proof = (a, b) =>
       ex.uncertain.includes(a + "/" + b) || Boolean(member(a)?.parentEdgeDashed && member(a).parents.includes(b));
     const doubt = (a, b) => proof(a, b) || proof(b, a);
@@ -227,7 +231,7 @@
     const connected = (id) => studies.filter((x) => x.people.includes(id));
     const viewer = (u, text, img, cls = "") =>
       `<a href="#${u}" class="feature ${cls}">${img}<span>${esc(text)} →</span></a>`;
-    const artwork = (s) => ["city", "grove", "books", "flowers"].includes(s.art);
+    const artwork = (s) => !s.art || ["city", "grove"].includes(s.art);
     const card = (s) =>
       `<a href="#${pageOf(s)}" class="tile ${s.side} ${artwork(s) ? "drawing" : ""}"><div>${picture(s)}</div>${eye(s.place + "  /  " + s.year)}<h3>${esc(s.title)} <span>→</span></h3><p>${esc(s.sub)}</p></a>`;
     const sideOptions = (current = "all") =>
@@ -247,32 +251,13 @@
     function parallel() {
       const year = years[spread];
       return `<div class="coast">
-      ${media(
-        ex.assets.coast,
-        ex.home
-          .at(-1)
-          .map((s) => s[0])
-          .join(" & ") +
-          " · " +
-          years.at(-1) +
-          " / Illustration",
-        false,
-        true,
-      )}
+      <div class="landscapes" aria-hidden="true">${media(ex.assets.grove, "", false, true)}${media(ex.assets.city, "", false, true)}</div>
       <div class="mast-year"><h1 class="eyebrow">Parallel lives</h1><div>${arrow("year", -1, "Previous year")}<strong aria-live="polite">${year}</strong>${arrow("year", 1, "Next year")}</div></div>
       </div>
-      <div class="pairing" aria-live="polite">${ex.home[spread].map(([place, house, first, blurb, id], i) => `<section class="${sides[i]}">${eye(house + "   /   " + group(sides[i]))}<h2 class="${place.length > 10 ? "long-place" : ""}">${esc(place)}</h2><p>${esc(blurb)}</p>${link("person/" + id, "Follow " + first + "  →", "follow")}</section>`).join("")}</div>
-      <div class="yr-list" role="group" aria-label="Compare both families by year">${years.map((y, i) => `<button data-action="year" data-index="${i}" aria-pressed="${i === spread}">${y}</button>`).join("")}</div>
-      ${
-        spread !== years.length - 1
-          ? `<p class="coast-caption">Illustration · ${esc(
-              ex.home
-                .at(-1)
-                .map((v) => v[0])
-                .join(" & "),
-            )}, ${years.at(-1)}</p>`
-          : ""
-      }<div class="yr-info">${link("parallel/" + year, "Read both accounts in " + year + " →")}${link("atlas/" + year, "See the map →")}</div>`;
+      <div class="pairing" aria-live="polite">${ex.home[spread].map(([place, house, first, blurb, id]) => `<section class="${member(id).side}">${eye(house + "   /   " + group(member(id).side))}<h2 class="${place.length > 10 ? "long-place" : ""}">${esc(place)}</h2><p>${esc(blurb)}</p>${link("person/" + id, "Follow " + first + "  →", "follow")}</section>`).join("")}</div>
+      <div class="yr-list" role="group" aria-label="Compare family members by year">${years.map((y, i) => `<button data-action="year" data-index="${i}" aria-pressed="${i === spread}">${y}</button>`).join("")}</div>
+      <p class="coast-caption">Illustrations · ${esc(story("orchard").place)} &amp; ${esc(story("interpreters").place)}</p>
+      <div class="yr-info">${link("parallel/" + year, "Read both accounts in " + year + " →")}${link("atlas/" + year, "See the map →")}</div>`;
     }
     function home() {
       const stats = [
@@ -328,7 +313,7 @@
       return wrap(
         `<div class="backrule">${link("stories/" + s.side, "←  " + label(s.side))}</div>
         <article class="feature-head">
-        <div>${eye(group(s.side) + " line   /   " + s.place)}<h1>${esc(s.title).replace(/(\d+ books)$/, "<em>$1</em>")}</h1>
+        <div>${eye(group(s.side) + " line   /   " + s.place)}<h1>${esc(s.title)}</h1>
         <p>${esc(s.sub)}</p>${link("source/" + s.refs[0], s.action + "  →", "follow")}</div>
         ${artwork(s) ? `<div class="drawn">${picture(s, true)}</div>` : viewer("source/" + s.refs[0], s.refs[0] + " · " + s.year, picture(s, true))}</article>
         ${related(next)}
@@ -389,11 +374,11 @@
             ? ["Great-grandfather", "Great-grandmother"][n]
             : "Parent";
         const namePart = `<a class="twig ${!x ? "unknown" : ""}" href="${x ? "#person/" + id : "#research/" + side}" data-point data-uncertain="${!x || doubt(id, child)}">
-          <span>${esc(name)}${x && home && ex.stories[2].people.includes(id) ? '<i aria-label="Shared photograph">1</i>' : ""}</span><small>${esc(rel)}</small></a>`;
-        const further = inner
+          <span>${esc(name)}${x && home && story("class")?.people.includes(id) ? '<i aria-label="Shared photograph">1</i>' : ""}</span><small>${esc(rel)}</small></a>`;
+        const further = inner && !x?.endOfLine
           ? `<div class="fork">${[0, 1].map((k) => node(x?.parents[k], depth + 1, side, k, id)).join("")}</div>`
           : "";
-        return `<div class="limb depth${depth}">${namePart}${further}</div>`;
+        return `<div class="limb depth${depth}${x?.endOfLine ? " terminal" : ""}">${namePart}${further}</div>`;
       }
       const options = [...paths.keys()]
         .filter((id) => member(id).parents.length)
@@ -405,7 +390,7 @@
         wrap(
           treeHeader("tree", home ? "My ancestors" : "Ancestors") +
             `<div class="treebar">${sides.map((k, i) => `<span class="${k}">${eye(home ? group(k) + " line" : person(focus.parents[i]) || "Unknown parent")}</span>`).join("")}</div>
-        <section class="familyview" aria-label="Four generations of ancestors">
+        <section class="familyview" aria-label="Ancestors">
         <svg class="connectors" aria-hidden="true"></svg>
         <a class="centre" href="#person/${root}" data-point><b>${esc(
           person(root)
@@ -731,7 +716,7 @@
         .map((side, i) => {
           if (same !== -1) {
             const [where, , first, blurb, id] = ex.home[same][i];
-            return row("person/" + id, person(id), where + " / " + ageYear, "", side, blurb);
+            return row("person/" + id, person(id), where + " / " + ageYear, "", member(id).side, blurb);
           }
           const ev = events
             .filter((t) => t.stamp && t.side === side && t.evidence !== "Research lead")

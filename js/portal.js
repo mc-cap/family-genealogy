@@ -769,18 +769,18 @@
     const show = (i) => {
       const y = P.years[i];
       $$(".par-tab", root).forEach((b, k) => b.setAttribute("aria-selected", String(k === i)));
-      const col = (side) => `
+      const col = (side, account = y[side]) => `
         <div class="par-col par-${side}">
           <p class="par-region">${esc(D.sides[side].region)}</p>
-          <p class="par-where">${esc(y[side].where)}</p>
+          <p class="par-where">${esc(account.where)}</p>
           <ul>
-            ${y[side].items.map((it) => `<li><p>${esc(it.t)}</p>${it.who.length ? `<p class="par-who">${it.who.map(personLink).join("")}</p>` : ""}</li>`).join("")}
+            ${account.items.map((it) => `<li><p>${esc(it.t)}</p>${it.who.length ? `<p class="par-who">${it.who.map(personLink).join("")}</p>` : ""}</li>`).join("")}
           </ul>
         </div>`;
       $("#par-board").innerHTML = `
         ${col("p")}
         <div class="par-spine"><span class="par-year">${y.y}</span><button type="button" class="text-btn" id="par-atlas">${esc(D.ui.seeOnAtlas)}</button></div>
-        ${col("m")}
+        ${y.right ? col("p", y.right) : col("m")}
       `;
       $("#par-atlas").addEventListener("click", () => {
         const grid = $(".atlas-grid").getBoundingClientRect().top + window.scrollY - (isNarrow() ? 0 : $(".hub-bar").offsetHeight);

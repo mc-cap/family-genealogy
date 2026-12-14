@@ -92,6 +92,7 @@
   function renderMastheadCounts() {
     $("#count-docs").textContent = (DB.sources || []).length;
     $("#count-essays").textContent = (DB.essays || []).length;
+    if (!DB.essays?.length) $('[data-tab="essays"]').style.display = "none";
     $("#count-ledger").textContent = (DB.ledger || []).length;
   }
 
@@ -108,6 +109,7 @@
   }
 
   function switchTab(tab, jump) {
+    if (tab === "essays" && !DB.essays?.length) tab = "story";
     ACTIVE_TAB = tab;
     $("#person-detail-panel").classList.remove("active");
     $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));

@@ -2511,3 +2511,53 @@ body:has(dialog[open]) {
     padding-top: min(1.7vw, 28px);
   }
 }
+
+/* Pair the two surviving landscape engravings with the year between them. */
+.landscapes {
+  display: flex;
+  justify-content: space-between;
+  height: clamp(255px, min(32vw, 50svh), 610px);
+  padding: 0 1.25%;
+}
+.landscapes img {
+  width: 46%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(105deg, black 56%, transparent 94%);
+}
+.landscapes img + img {
+  mask-image: linear-gradient(-105deg, black 56%, transparent 94%);
+}
+.limb.terminal > .twig { width: auto; min-height: clamp(72px, 10vw, 170px); }
+.date-plate {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--color);
+  background: #efe7d9;
+  outline: 3px double currentColor;
+  outline-offset: -10px;
+  container-type: inline-size;
+}
+.date-plate i { font: italic 400 24cqw/1 var(--text); letter-spacing: -.04em; }
+.drawn .date-plate { height: auto; aspect-ratio: 1.89; margin: 5% 8%; }
+.ed-row .date-plate { width: 100%; aspect-ratio: 1.4; outline-offset: -4px; }
+@media (max-width: 900px) {
+  .landscapes { height: 34vw; padding-top: 1em; }
+  .landscapes img { width: 50%; }
+}
+@media (max-width: 620px) {
+  .landscapes { height: 39vw; }
+  .landscapes img { mask-image: linear-gradient(115deg, black 67%, transparent 96%); }
+  .landscapes img + img { mask-image: linear-gradient(-115deg, black 67%, transparent 96%); }
+}
+@media (min-width: 901px) {
+  .landscapes img:first-child {
+    mask-image: radial-gradient(ellipse 68% 92% at 103% 0, transparent 59%, black 97%);
+  }
+  .landscapes img + img {
+    mask-image: radial-gradient(ellipse 68% 92% at -3% 0, transparent 59%, black 97%);
+  }
+}

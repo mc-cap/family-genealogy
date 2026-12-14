@@ -254,7 +254,7 @@
         <div class="world-window">
           <div class="world-viewport" tabindex="0" role="group" aria-label="Family tree with ${family.length} people. Drag to pan, pinch to zoom or use the arrow and plus and minus keys.">
             <div class="world">
-             ${ornament("city", 1.4, 5.08, 3.15)}${ornament("books", 11.42, 2.42, 4.3)}
+             ${ornament("city", 1.4, 5.08, 3.15)}
              <svg class="world-lines" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${graphic.join("")}</svg>
              ${headings}${notes}${nodes}
             </div>
