@@ -1,4 +1,4 @@
-/* Paternal and maternal archives: encrypted gate, then story, map, tree, timeline, vault, essays and ledger.
+/* Family archive: encrypted gate, then story, map, tree, timeline, vault, essays and ledger.
    All family content comes from the encrypted payload named in <body data-vault>. */
 (() => {
   const GLOBAL_PW_KEY = "cassard_archive_global_pw";
@@ -294,7 +294,7 @@
 
     const stats = m.heroMetrics || [
       { num: String(m.generations || "15"), lbl: "generations" },
-      { num: String((DB.people || []).length), lbl: "people documented" },
+      { num: String((DB.people || []).length), lbl: "people on the tree" },
       { num: String((DB.sources || []).length), lbl: "primary records" },
       { num: String((DB.sources || []).filter((s) => s.image).length), lbl: "original scans" },
       { num: String((DB.places || []).length), lbl: "mapped homelands" }
@@ -393,7 +393,7 @@
 
       ${factsRow([
         { num: String(m.generations || "15"), lbl: "generations mapped" },
-        { num: String((DB.people || []).length), lbl: "documented people" },
+        { num: String((DB.people || []).length), lbl: "people on the tree" },
         { num: String((DB.sources || []).length), lbl: "primary sources" },
         { num: String(houses.length), lbl: "ancestral houses" },
         { num: String((DB.places || []).length), lbl: "key cities and sites" },
@@ -420,7 +420,7 @@
         icon: L.divIcon({
           className: "pin-wrap",
           iconSize: [0, 0],
-          html: `<span class="pin ${DB.meta?.side === "maternal" ? "pin-m" : "pin-p"}" style="--d:14px"></span><span class="lab lab-${esc(pl.lab || "e")}${pl.minor ? " lab-minor" : ""}" style="--d:14px">${esc(pl.short || pl.name)}</span>`
+          html: `<span class="pin pin-p" style="--d:14px"></span><span class="lab lab-${esc(pl.lab || "e")}${pl.minor ? " lab-minor" : ""}" style="--d:14px">${esc(pl.short || pl.name)}</span>`
         })
       }).addTo(LEAFLET_MAP);
       marker.bindPopup(`
@@ -442,6 +442,7 @@
     const root = $("#panel-tree");
     const lines = DB.lines || [];
     const people = (DB.people || []).filter((p) => {
+      if (p.treeOnly && (TREE_MODE === "cards" || ACTIVE_LINE !== "all")) return false;
       if (ACTIVE_LINE !== "all" && p.line && p.line !== ACTIVE_LINE) return false;
       if (SEARCH_Q) {
         const blob = (p.name + " " + (p.years || "") + " " + (p.birthPlace || "") + " " + (p.summary || "") + " " + (p.shortBio || "")).toLowerCase();
@@ -636,7 +637,7 @@
                 const stClass = "status-" + statusKind(p.status);
                 const direct = /direct/i.test(p.relation || "") || /self/i.test(p.relation || "") ? " is-direct" : "";
                 return `
-                  <div class="tree-node ${stClass}${direct}" data-open-person="${esc(p.id)}" style="left:${pt.x}px; top:${pt.y}px; height:${NODE_H}px;">
+                  <div class="tree-node ${stClass}${direct}" ${p.treeOnly ? "" : `data-open-person="${esc(p.id)}"`} style="${p.treeOnly ? "cursor:default;" : ""}left:${pt.x}px; top:${pt.y}px; height:${NODE_H}px;">
                     <div class="tn-gen">Gen ${esc(p.gen)} · ${esc(p.relation || "")}</div>
                     <div class="tn-name">${esc(p.name)}</div>
                     <div class="tn-dates">${esc(p.years || "")}</div>
@@ -758,6 +759,7 @@
   /* ===================== 4. PERSON BIOGRAPHY PAGE ===================== */
   function openPersonPage(id, pushHash = true) {
     const p = getPerson(id);
+    if (p?.treeOnly) { switchTab("tree", true); return; }
     if (!p) return;
     if (pushHash) history.pushState(null, "", "#person/" + encodeURIComponent(id));
     $$(".tab-panel").forEach((el) => el.classList.remove("active"));
@@ -766,9 +768,9 @@
     panel.classList.add("active");
 
     const sources = (p.sourceIds || []).map(getSource).filter(Boolean);
-    const parents = (p.parents || []).map(getPerson).filter(Boolean);
-    const spouses = (p.spouses || []).map(getPerson).filter(Boolean);
-    const children = (DB.people || []).filter((c) => (c.parents || []).includes(p.id));
+    const parents = (p.parents || []).map(getPerson).filter((x) => x && !x.treeOnly);
+    const spouses = (p.spouses || []).map(getPerson).filter((x) => x && !x.treeOnly);
+    const children = (DB.people || []).filter((c) => !c.treeOnly && (c.parents || []).includes(p.id));
     const fn = (x, rel) => `<div class="fn-card" data-open-person="${esc(x.id)}" role="button" tabindex="0"><div class="fn-rel">${rel}</div><div class="fn-name">${esc(x.name)}</div><div class="fn-dates">${esc(x.years || "")}</div></div>`;
 
     panel.innerHTML = `

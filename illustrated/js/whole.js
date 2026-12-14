@@ -34,7 +34,6 @@
     link,
     source,
     events,
-    group,
     row,
     pageOf,
     picture,
@@ -230,7 +229,7 @@
       const entry = (id) => link("person/" + id, shortName(id));
       const sections = n.groups.map(([title, parents, ids, ref], i) => {
         const children = ids.map((id) => {
-          const spouse = member(id).spouses.filter(member);
+          const spouse = member(id).spouses.filter((key) => member(key) && !member(key).treeOnly);
           return `<li>${entry(id)}${spouse.length ? `<span>${marriageKey}${spouse.map(entry).join(" · ")}</span>` : ""}</li>`;
         });
         return `<section aria-label="${esc(title)}"><span class="eyebrow">${link("source/" + ref, "Chart " + ref)} · ${ids.length} children</span>
@@ -247,7 +246,7 @@
       <div class="whole" aria-label="Explore the complete tree">
         <div class="whole-tools">
           <div class="who-find">${glyph("search")}<input type="search" id="find-in-tree" placeholder="Find a relative" aria-label="Find a relative on the tree" autocomplete="off" aria-controls="who-list" aria-expanded="false"><div id="who-list" hidden></div></div>
-          <select id="pick-branch" aria-label="Focus on a branch">${choice("all", "All branches", true)}${choice("p", "Paternal line")}${choice("m", "Maternal line")}${[...lines.values()].map((l) => choice("line/" + l.id, l.short)).join("")}</select>
+          <select id="pick-branch" aria-label="Focus on a branch">${choice("all", "All branches", true)}${[...lines.values()].map((l) => choice("line/" + l.id, l.short)).join("")}</select>
           <div class="whole-actions">${tool("me", "Find me on the tree", "person", "Me")}${tool("minus", "Zoom out", "minus")}<span class="magnification"></span>${tool("plus", "Zoom in", "plus")}${tool("fit", "Fit all people in view", "fit", "Fit all")}${tool("expand", "Expand tree", "expand")}</div>
         </div>
         <nav class="branch-links" aria-label="Branch documents" hidden></nav>
@@ -261,7 +260,7 @@
           </div>
           <aside class="peek" aria-label="Selected relative" hidden></aside>
         </div>
-        <div class="map-notes"><strong>${family.length} people · ${generationCount} generations</strong><div><span class="p">Paternal</span><span class="m">Maternal</span><span class="marriage-note">${marriageKey}Spouses</span><span class="dashed-note">Unconfirmed</span></div><small>Drag to move · Pinch or use + to zoom · Select a name</small></div>
+        <div class="map-notes"><strong>${family.length} people · ${generationCount} generations</strong><div><span class="marriage-note">${marriageKey}Spouses</span><span class="dashed-note">Unconfirmed</span></div><small>Drag to move · Pinch or use + to zoom · Select a name</small></div>
       </div>
       <div class="branch-index" tabindex="-1" hidden></div>
     </section>`;
@@ -518,13 +517,13 @@
           : fallback;
         peek.className = "peek " + p.side;
         const note = dossiers.find((n) => n.line === p.line);
-        peek.innerHTML = `<header><span class="eyebrow">${esc(group(p.side))} · ${esc(generation(p))}</span>${tool("close", "Return to tree", "close")}</header>
+        peek.innerHTML = `<header><span class="eyebrow">${esc(generation(p))}</span>${tool("close", "Return to tree", "close")}</header>
           <h2>${esc(shortName(id))}</h2>
           ${dates(id) || p.contextLabel ? `<p class="when">${esc([p.contextLabel, dates(id)].filter(Boolean).join(" · "))}</p>` : ""}
           ${spouses.length ? `<div class="spouse-row">${marriageKey}<span>${spouses.length === 1 ? "Spouse" : "Spouses"}</span><div>${spouses.map(relativeButton).join("")}</div></div>` : ""}
-          ${link("person/" + id, "Full profile & records →", "to-profile")}
+          ${p.treeOnly ? "" : link("person/" + id, "Full profile & records →", "to-profile")}
           ${note ? `<button type="button" class="branch-jump" data-line="${esc(note.line)}">${esc(note.heading)} tree &amp; family charts →</button>` : ""}
-          <p class="sketch">${esc(prose)}</p>
+          ${prose ? `<p class="sketch">${esc(prose)}</p>` : ""}
           ${highlights ? `<section class="reads"><h3>${stories.length ? "Family stories" : "From the archive"}</h3>${highlights}</section>` : ""}
           ${relations("Parents", childOf)}${relations("Children", kids)}
           ${(p.alsoKin || []).map((k) => relations(esc(k.label), [k.id])).join("")}

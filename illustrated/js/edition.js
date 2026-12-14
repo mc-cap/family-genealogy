@@ -1,5 +1,4 @@
-/* A single reading view over both family archives. All personal data, image
-   references and captions are supplied by ArchiveVault after decryption. */
+/* All family content is read from the encrypted archive after unlock. */
 (() => {
   "use strict";
   const $ = (q, r = document) => r.querySelector(q),
@@ -37,10 +36,8 @@
     `<option value="${esc(val)}" ${selected ? "selected" : ""}>${esc(text)}</option>`;
   const tabs = (items, active, label) =>
     `<nav class="folio-tabs" aria-label="${label}">${items.map(([url, t]) => `<a href="#${url}" ${url === active ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("")}</nav>`;
-  function start({ h, p, m, ex }, legacy) {
-    const D = { p, m },
-      years = h.parallel.years.map((s) => s.y),
-      sides = ["p", "m"];
+  function start({ h, p, ex }, legacy) {
+    const years = h.parallel.years.map((s) => s.y);
     const people = new Map(),
       records = new Map(),
       lines = new Map(),
@@ -59,8 +56,6 @@
       ex.lives[id]?.join("–") || ex.extraDates[id] || (member(id)?.years === "?" ? "" : member(id)?.years) || "";
     const generation = (g) => g == null ? "Generation to confirm" : "Generation " + g;
     const hasNotes = (line) => ex.overview.dossiers?.some((n) => n.line === line);
-    const group = (s) => (s === "m" ? "Maternal" : s === "p" ? "Paternal" : "Both branches");
-    const label = (s) => (s === "m" ? ex.mLabel : ex.pLabel);
     const source = (id) => records.get(id);
     const story = (k) => studies.find((x) => x.key === k);
     const pageOf = (x) => x.special || "story/" + x.key;
@@ -73,39 +68,27 @@
     const proof = (a, b) =>
       ex.uncertain.includes(a + "/" + b) || Boolean(member(a)?.parentEdgeDashed && member(a).parents.includes(b));
     const doubt = (a, b) => proof(a, b) || proof(b, a);
-    for (const side of sides) {
-      const db = D[side];
-      db.lines.forEach((l) => lines.set(l.id, { ...l, side }));
-      for (const item of db.people) {
-        const old = member(item.id);
-        const x = old || { ...item, side, children: [], lines: [item.line, ...(item.alsoLines || [])] };
-        if (old) {
-          for (const f of ["parents", "spouses", "sourceIds", "biography", "roles"])
-            x[f] = list([...(x[f] || []), ...(item[f] || [])]);
-          x.lines = list([...x.lines, item.line]);
-          x.side = "both";
-        }
-        people.set(item.id, x);
-      }
-      for (const r of db.sources.concat(side === "p" ? ex.extra : []))
-        records.set(r.id, { ...r, side, extra: ex.extra.includes(r) });
-      for (const k of ["chapters", "essays", "ledger", "timeline", "houses"])
-        db[k].forEach((a, i) => {
-          const id = side + "-" + k + "-" + i;
-          const r = {
-            ...a,
-            id,
-            side,
-            kind: k,
-            title: a.title || a.name || a.target,
-            stamp: splitDate(a.date),
-            original: a.id,
-          };
-          readings.set(id, r);
-          entries.push(r);
-        });
+    for (const line of p.lines) lines.set(line.id, line);
+    for (const item of p.people) {
+      people.set(item.id, {
+        ...item, side: "p", children: [], lines: [item.line, ...(item.alsoLines || [])].filter(Boolean),
+      });
+    }
+    for (const r of p.sources.concat(ex.extra))
+      records.set(r.id, { ...r, side: "p", extra: ex.extra.includes(r) });
+    for (const kind of ["chapters", "essays", "ledger", "timeline", "houses"]) {
+      p[kind].forEach((item, i) => {
+        const id = "p-" + kind + "-" + i;
+        const reading = {
+          ...item, id, side: "p", kind, title: item.title || item.name || item.target,
+          stamp: splitDate(item.date), original: item.id,
+        };
+        readings.set(id, reading);
+        entries.push(reading);
+      });
     }
     const family = [...people.values()],
+      profiles = family.filter((x) => !x.treeOnly),
       docs = [...records.values()];
     for (const x of family) {
       for (const parent of x.parents) if (member(parent)) member(parent).children.push(x.id);
@@ -157,7 +140,7 @@
       ["timeline", "Timeline"],
       ["reading", "Chapters & essays"],
       ["research", "Research"],
-      ["archives", "Both archives"],
+      ["archives", "Family archive"],
     ];
     const treeNav = [
       ["full-tree", "Full tree"],
@@ -172,12 +155,12 @@
       ["ink", h.ink.title],
       ["objects", h.objects.title],
       ["alliances", h.alliances.title],
-      ["archives", "Original archives"],
+      ["archives", "Family archive"],
     ];
     const shell = $("#portal-shell");
     const leaf = $(".sprig").outerHTML;
     shell.innerHTML = `<header class="ed-bar hub-bar">
-      <a href="#top" class="brand">${leaf}<span>The Family Archive</span></a>
+      <a href="#top" class="brand">${leaf}<span>${esc(h.title)}</span></a>
       <nav aria-label="Main">${controls.map(([url, t]) => link(url, t)).join("")}</nav>
       <div class="utils">${action("search", "Search the archive", icons.search + "<span>Search</span>")}${action("lock", "Lock archive", icons.lock)}${action("menu", "Menu", icons.menu)}</div>
     </header>
@@ -185,7 +168,7 @@
     ${Object.keys(legacy.rooms)
       .map((id) => `<section class="room ${id === "atlas" ? "room-atlas" : ""}" id="${id}" hidden></section>`)
       .join("")}
-    <footer class="ed-foot"><div>${leaf}${link("top", "The Family Archive")}</div><nav aria-label="All sections">${[...controls, ...treeNav.slice(1), ...kinds.slice(1, -1), ...more].map(([u, t]) => link(u, t)).join("")}</nav><p>Private family collection · ${family.length} people · ${docs.length} records and references</p></footer>
+    <footer class="ed-foot"><div>${leaf}${link("top", h.title)}</div><nav aria-label="All sections">${[...controls, ...treeNav.slice(1), ...kinds.slice(1, -1), ...more].map(([u, t]) => link(u, t)).join("")}</nav><p>Private family collection · ${family.length} people · ${docs.length} records and references</p></footer>
     <dialog id="reader" aria-labelledby="dialogtitle"></dialog>
     <dialog class="lightbox" id="lightbox"></dialog>`;
     const main = $("#edition"),
@@ -209,12 +192,12 @@
       row(
         "read/" + x.id,
         x.title,
-        [group(x.side), x.date || x.years || x.kicker || x.status, x.evidence].filter(Boolean).join("  /  "),
+        [x.date || x.years || x.kicker || x.status, x.evidence].filter(Boolean).join("  /  "),
         "",
         x.side,
       );
     const peopleRows = (arr, base) =>
-      byId(list(arr), (id) =>
+      byId(list(arr).filter((id) => !member(id)?.treeOnly), (id) =>
         row(
           "person/" + id,
           person(id),
@@ -234,15 +217,6 @@
     const artwork = (s) => !s.art || ["city", "grove"].includes(s.art);
     const card = (s) =>
       `<a href="#${pageOf(s)}" class="tile ${s.side} ${artwork(s) ? "drawing" : ""}"><div>${picture(s)}</div>${eye(s.place + "  /  " + s.year)}<h3>${esc(s.title)} <span>→</span></h3><p>${esc(s.sub)}</p></a>`;
-    const sideOptions = (current = "all") =>
-      [
-        ["all", "Both branches"],
-        ["p", "Paternal archive"],
-        ["m", "Maternal archive"],
-      ]
-        .map(([v, t]) => choice(v, t, current === v))
-        .join("");
-    const onSide = (item, v) => v === "all" || item.side === "both" || item.side === v;
     let spread = years.length - 1,
       shared = 0,
       ageYear = 1928,
@@ -254,14 +228,14 @@
       <div class="landscapes" aria-hidden="true">${media(ex.assets.grove, "", false, true)}${media(ex.assets.city, "", false, true)}</div>
       <div class="mast-year"><h1 class="eyebrow">Parallel lives</h1><div>${arrow("year", -1, "Previous year")}<strong aria-live="polite">${year}</strong>${arrow("year", 1, "Next year")}</div></div>
       </div>
-      <div class="pairing" aria-live="polite">${ex.home[spread].map(([place, house, first, blurb, id]) => `<section class="${member(id).side}">${eye(house + "   /   " + group(member(id).side))}<h2 class="${place.length > 10 ? "long-place" : ""}">${esc(place)}</h2><p>${esc(blurb)}</p>${link("person/" + id, "Follow " + first + "  →", "follow")}</section>`).join("")}</div>
+      <div class="pairing" aria-live="polite">${ex.home[spread].map(([place, house, first, blurb, id]) => `<section class="${member(id).side}">${eye(house)}<h2 class="${place.length > 10 ? "long-place" : ""}">${esc(place)}</h2><p>${esc(blurb)}</p>${link("person/" + id, "Follow " + first + "  →", "follow")}</section>`).join("")}</div>
       <div class="yr-list" role="group" aria-label="Compare family members by year">${years.map((y, i) => `<button data-action="year" data-index="${i}" aria-pressed="${i === spread}">${y}</button>`).join("")}</div>
       <p class="coast-caption">Illustrations · ${esc(story("orchard").place)} &amp; ${esc(story("interpreters").place)}</p>
       <div class="yr-info">${link("parallel/" + year, "Read both accounts in " + year + " →")}${link("atlas/" + year, "See the map →")}</div>`;
     }
     function home() {
       const stats = [
-        [family.length, "people", "family"],
+        [family.length, "people on the tree", "full-tree"],
         [lines.size, "family lines", "generations"],
         [docs.length, "records & references", "collection"],
         [events.length, "dated events", "timeline"],
@@ -272,32 +246,13 @@
         wrap(`<div class="section-top"><h2>From the archive</h2>${link("stories", "All " + studies.length + " stories →")}</div>
         <div class="tiles">${[0, 1, 2, 3, 6, studies.length - 1].map((i) => card(studies[i])).join("")}</div>
         <nav class="numbers" aria-label="Explore the archive">${stats.map(([n, t, u]) => `<a href="#${u}"><b>${n}</b>${t}</a>`).join("")}</nav>
-        <div class="doorways">${sides.map((k, i) => `<div class="${k}">${eye(group(k) + " line")}<h2>${esc(label(k))}</h2><p>${esc(h.archives.cards[i].route)}</p>${link("family/" + k, "See the family →")}<a href="${h.sides[k].base}">Original archive →</a></div>`).join("")}</div>`)
+        <div class="doorways"><div class="p">${eye("Family archive")}<h2>${esc(p.meta.title)}</h2><p>${esc(h.archives.cards[0].route)}</p>${link("full-tree", "Explore the tree →")}<a href="${h.sides.p.base}">Open the archive →</a></div></div>`)
       );
     }
-    function stories(side) {
-      const visible = studies.filter((s) => onSide(s, side));
-      return wrap(
-        page(
-          "Family stories",
-          tabs(
-            [
-              ["stories", "All stories"],
-              ["stories/p", ex.pLabel],
-              ["stories/m", ex.mLabel],
-            ].map(([u, t]) => [u, t]),
-            "stories" + (side === "all" ? "" : "/" + side),
-            "Filter stories",
-          ),
-        ) +
-          `<div class="tiles">${visible.map(card).join("")}</div>` +
-          deck(
-            "Keep reading",
-            more
-              .slice(0, 5)
-              .map(([u, t]) => row(u, t))
-              .join(""),
-          ),
+    function stories() {
+      return wrap(page("Family stories") +
+        `<div class="tiles">${studies.map(card).join("")}</div>` +
+        deck("Keep reading", more.slice(0, 5).map(([u, t]) => row(u, t)).join(""))
       );
     }
     function detail(s) {
@@ -311,9 +266,9 @@
           )
           .slice(0, 2);
       return wrap(
-        `<div class="backrule">${link("stories/" + s.side, "←  " + label(s.side))}</div>
+        `<div class="backrule">${link("stories", "←  Family stories")}</div>
         <article class="feature-head">
-        <div>${eye(group(s.side) + " line   /   " + s.place)}<h1>${esc(s.title)}</h1>
+        <div>${eye(s.place)}<h1>${esc(s.title)}</h1>
         <p>${esc(s.sub)}</p>${link("source/" + s.refs[0], s.action + "  →", "follow")}</div>
         ${artwork(s) ? `<div class="drawn">${picture(s, true)}</div>` : viewer("source/" + s.refs[0], s.refs[0] + " · " + s.year, picture(s, true))}</article>
         ${related(next)}
@@ -343,7 +298,6 @@
       link,
       source,
       events,
-      group,
       row,
       pageOf,
       picture,
@@ -354,6 +308,7 @@
     });
     let closeMap;
     function tree(root) {
+      const wings = ["p", "m"];
       const focus = member(root),
         home = root === ex.root;
       function node(id, depth, side, n, child) {
@@ -369,11 +324,11 @@
             ? depth === 1
               ? ["Father", "Mother"][n]
               : ["Grandfather", "Grandmother"][n]
-            : dates(id) || status(x.status)
+            : x.treeOnly ? x.relation : dates(id) || status(x.status)
           : home && depth === 3
             ? ["Great-grandfather", "Great-grandmother"][n]
             : "Parent";
-        const namePart = `<a class="twig ${!x ? "unknown" : ""}" href="${x ? "#person/" + id : "#research/" + side}" data-point data-uncertain="${!x || doubt(id, child)}">
+        const namePart = `<a class="twig ${!x ? "unknown" : ""}" href="${x?.treeOnly ? "#full-tree/" + id : x ? "#person/" + id : "#research"}" data-point data-uncertain="${!x || doubt(id, child)}">
           <span>${esc(name)}${x && home && story("class")?.people.includes(id) ? '<i aria-label="Shared photograph">1</i>' : ""}</span><small>${esc(rel)}</small></a>`;
         const further = inner && !x?.endOfLine
           ? `<div class="fork">${[0, 1].map((k) => node(x?.parents[k], depth + 1, side, k, id)).join("")}</div>`
@@ -381,7 +336,7 @@
         return `<div class="limb depth${depth}${x?.endOfLine ? " terminal" : ""}">${namePart}${further}</div>`;
       }
       const options = [...paths.keys()]
-        .filter((id) => member(id).parents.length)
+        .filter((id) => !member(id).treeOnly && member(id).parents.length)
         .map((id) =>
           choice(id, person(id) + " · " + (dates(id) || generation(member(id).gen)).slice(0, 22), id === root),
         )
@@ -389,7 +344,7 @@
       return (
         wrap(
           treeHeader("tree", home ? "My ancestors" : "Ancestors") +
-            `<div class="treebar">${sides.map((k, i) => `<span class="${k}">${eye(home ? group(k) + " line" : person(focus.parents[i]) || "Unknown parent")}</span>`).join("")}</div>
+            `
         <section class="familyview" aria-label="Ancestors">
         <svg class="connectors" aria-hidden="true"></svg>
         <a class="centre" href="#person/${root}" data-point><b>${esc(
@@ -399,7 +354,7 @@
             .slice(0, 2)
             .join(""),
         )}</b><strong>${esc(person(root))}</strong>${eye(home ? "You" : "Selected")}</a>
-        ${sides.map((side, n) => `<div class="wing ${side}">${eye(home ? group(side) + " line" : person(focus.parents[n]) || "Unknown parent")}${node(focus.parents[n], 1, side, n, root)}</div>`).join("")}</section>
+        ${wings.map((side, n) => `<div class="wing ${side}">${node(focus.parents[n], 1, side, n, root)}</div>`).join("")}</section>
         <div class="treefoot"><div><span class="stroke"></span> Recorded relationship</div><div><span class="stroke dash"></span> Unconfirmed or incomplete</div>
           <label>Start from <select id="focusPerson" aria-label="Centre the tree on a relative">${options}</select></label>${home ? "" : link("tree", "Reset")}</div>`,
           "trees",
@@ -448,12 +403,12 @@
       const gen = mode === "generations";
       return wrap(
         treeHeader(mode, gen ? "By generation" : "Whole family") +
-          `<div class="filters"><input type="search" id="filter" aria-label="Find a relative" placeholder="Find a relative or place"><select id="side" aria-label="Side of the family">${sideOptions(side)}</select><select id="branch" aria-label="Family line">${choice("all", "All lines", line === "all")}${[...lines.values()].map((l) => choice(l.id, l.short, l.id === line)).join("")}</select></div><div id="listing" data-mode="${mode}"></div>`,
+          `<div class="filters"><input type="search" id="filter" aria-label="Find a relative" placeholder="Find a relative or place"><select id="branch" aria-label="Family line">${choice("all", "All lines", line === "all")}${[...lines.values()].map((l) => choice(l.id, l.short, l.id === line)).join("")}</select></div><div id="listing" data-mode="${mode}"></div>`,
       );
     }
     function profile(x) {
       const id = x.id;
-      const path = paths.get(id) || [];
+      const path = (paths.get(id) || []).filter((key) => !member(key)?.treeOnly);
       const relatedEvents = events.filter((e) => e.peopleIds.includes(id));
       const way = path
         .map(
@@ -481,7 +436,7 @@
       const about = overview.length ? textBlock(list(overview)) : textBlock([x.shortBio]);
       return wrap(
         `<div class="backrule">${link("full-tree", "←  Family tree")}${link("family/" + x.side + "/" + x.line, lines.get(x.line)?.short || "All lines")}</div>
-      <div class="profile">${eye(group(x.side) + " · " + generation(x.gen) + "  /  " + status(x.status))}<h1>${esc(person(id))}</h1>
+      <div class="profile">${eye(generation(x.gen) + "  /  " + status(x.status))}<h1>${esc(person(id))}</h1>
       ${person(id) !== x.name && !x.living ? `<p>${esc(x.name)}</p>` : ""}<p>${esc([x.contextLabel, x.living ? x.years : dates(x.id)].filter(Boolean).join(" · "))}</p>${treeLink} ${link("full-tree/" + id, "Find in full tree →", "follow mapjump")}
       ${hasNotes(x.line) ? link("full-tree/" + x.line, lines.get(x.line).short + " branch →", "follow") : ""}</div>
       ${path.length > 1 ? `<div class="routebox">${eye("Connection to " + person(ex.root))}<div>${way}</div></div>` : ""}
@@ -545,37 +500,32 @@
       return wrap(
         page(sections[mode], tabs(kinds, mode, "Browse the collection")) +
           (mode === "research" ? insights() : "") +
-          `<div class="filters"><input type="search" id="filter" aria-label="Search this section" placeholder="Search names, places or dates"><select aria-label="Family branch" id="side">${sideOptions(side)}</select>${opts.length ? `<select id="kind" aria-label="Filter by format">${opts.map(([v, t]) => choice(v, t)).join("")}</select>` : ""}</div>
+          `<div class="filters"><input type="search" id="filter" aria-label="Search this section" placeholder="Search names, places or dates">${opts.length ? `<select id="kind" aria-label="Filter by format">${opts.map(([v, t]) => choice(v, t)).join("")}</select>` : ""}</div>
       <div id="listing" data-mode="${mode}"></div>`,
       );
     }
     function insights() {
-      const chart = (s) => {
-        const subset = D[s].people;
-        const total = subset.length;
-        const cited = subset.filter((x) => x.sourceIds.length).length;
-        return `<div class="${s}">${eye(group(s) + " archive")}<h3>${esc(label(s))}</h3>
-        <p>${cited} of ${total} profiles link to a record</p><div class="meter"><b style="width:${(100 * cited) / total}%"></b></div>
-        ${link("family/" + s, "People →")} ${link("collection/" + s, "Sources →")}</div>`;
-      };
-      return `<div class="insights">${sides.map(chart).join("")}</div>
-      <p class="note">The two archives share ${p.people.length + m.people.length - family.length} people. These figures count linked records, including supporting context and research leads. ${link("lives", "Compare lifetimes →")}</p><h2>Open questions</h2>`;
+      const cited = profiles.filter((x) => x.sourceIds.length).length;
+      return `<div class="insights"><div class="p">
+        <p>${cited} of ${profiles.length} profiles link to a record</p>
+        <div class="meter"><b style="width:${(100 * cited) / profiles.length}%"></b></div>
+        ${link("family", "People →")} ${link("collection", "Sources →")}</div></div>
+        <p class="note">Counts include supporting context and research leads. ${link("lives", "Compare lifetimes →")}</p><h2>Open questions</h2>`;
     }
     function showListing() {
       const container = $("#listing");
       if (!container) return;
       const mode = container.dataset.mode,
-        q = $("#filter").value.trim(),
-        side = $("#side").value;
+        q = $("#filter").value.trim();
       const kind = $("#kind")?.value || "all",
         branch = $("#branch")?.value || "all";
       let result,
         content = "",
         noun = "";
-      const keep = (x) => onSide(x, side) && (!q || match(JSON.stringify(Object.values(x)), q));
+      const keep = (x) => !q || match(JSON.stringify(Object.values(x)), q);
       if (mode === "family" || mode === "generations") {
         noun = "people";
-        result = family
+        result = profiles
           .filter((x) => keep(x) && (branch === "all" || x.lines.includes(branch)))
           .sort((a, b) => person(a.id).localeCompare(person(b.id)));
         if (mode === "generations") {
@@ -611,7 +561,7 @@
           reading: "texts",
           research: "research questions",
         }[mode];
-        content = `<div class="listing ${mode}">${result.map((x) => (mode === "collection" ? sourceRow(x) : mode === "research" ? `<details class="${x.side}"><summary>${eye(group(x.side) + "  /  " + x.status)}${esc(x.title)}</summary>${textBlock([x.detail])}</details>` : readingRow(x))).join("")}</div>`;
+        content = `<div class="listing ${mode}">${result.map((x) => (mode === "collection" ? sourceRow(x) : mode === "research" ? `<details class="${x.side}"><summary>${eye(x.status)}${esc(x.title)}</summary>${textBlock([x.detail])}</details>` : readingRow(x))).join("")}</div>`;
       }
       container.innerHTML =
         `<p class="note" role="status">${result.length} ${noun} ${result.length ? "" : " · Try a different spelling or remove a filter."}</p>` +
@@ -623,7 +573,7 @@
       const body = x.paragraphs || [x.desc, x.detail, x.summary, x.deepest];
       const branchNote = ex.overview.dossiers?.find((n) => x.peopleIds?.some((id) => member(id)?.line === n.line));
       return wrap(
-        `<div class="backrule">${link(section, "←  " + kinds.find((t) => t[0] === section)[1])}</div><div class="profile">${eye([group(x.side), x.date || x.kicker || x.years || x.status, x.evidence].filter(Boolean).join("   /   "))}<h1>${esc(x.title)}</h1><p>${esc(x.place)}</p></div>
+        `<div class="backrule">${link(section, "←  " + kinds.find((t) => t[0] === section)[1])}</div><div class="profile">${eye([x.date || x.kicker || x.years || x.status, x.evidence].filter(Boolean).join("   /   "))}<h1>${esc(x.title)}</h1><p>${esc(x.place)}</p></div>
       <div class="two"><div>${textBlock(body)}${x.breakthrough ? deck("Research note", textBlock([x.breakthrough])) : ""}
       ${branchNote ? `<p>${link("full-tree/" + branchNote.line, branchNote.heading + " branch & research →", "follow")}</p>` : ""}
       ${x.stamp && !x.evidence ? link("atlas/" + x.stamp, "See the map in " + x.stamp + " →", "follow") : ""}</div><div>
@@ -648,7 +598,7 @@
       const plate = h.ink.plates.find((s) => s.source === r.id);
       return wrap(
         `<div class="backrule">${link("collection", "←  All records")}${plate ? link("ink", "Annotated pages →") : ""}</div>
-      <div class="profile">${eye(group(r.side) + "   /   " + r.id + "   /   " + status(r.status))}<h1>${esc(r.title)}</h1><p>${esc(r.date)}</p></div>
+      <div class="profile">${eye(r.id + "   /   " + status(r.status))}<h1>${esc(r.title)}</h1><p>${esc(r.date)}</p></div>
       <div class="two"><div>${img}${eye(r.category || "Reference")}${textBlock([r.summary])}
       ${r.transcription ? deck("From the record", `<div class="transcript">${cite(r.transcription)}</div>`) : ""}
       ${plate ? deck("Reading the page", textBlock([plate.note, ...plate.spots.filter((t) => t.key).flatMap((t) => [t.o, t.e])])) : ""}
@@ -684,7 +634,7 @@
           <h3>${esc(summary)}</h3><p>${esc(note)}</p></div>`;
       }
       return wrap(
-        `${eye("Paternal line   /   " + s.place)}${page(
+        `${eye(s.place)}${page(
           s.title,
           tabs(
             [
@@ -712,24 +662,13 @@
     };
     function lifeNotes() {
       const same = years.indexOf(ageYear);
-      return sides
-        .map((side, i) => {
-          if (same !== -1) {
-            const [where, , first, blurb, id] = ex.home[same][i];
-            return row("person/" + id, person(id), where + " / " + ageYear, "", member(id).side, blurb);
-          }
-          const ev = events
-            .filter((t) => t.stamp && t.side === side && t.evidence !== "Research lead")
-            .sort((a, b) => Math.abs(ageYear - a.stamp) - Math.abs(ageYear - b.stamp))[0];
-          return row(
-            "read/" + ev.id,
-            ev.title,
-            group(side) + "   /   " + (ev.stamp === ageYear ? "" : "Nearest event · ") + ev.date,
-            "",
-            side,
-          );
-        })
-        .join("");
+      if (same !== -1)
+        return ex.home[same].map(([where, , , blurb, id]) =>
+          row("person/" + id, person(id), where + " / " + ageYear, "", "p", blurb)).join("");
+      return events.filter((t) => t.stamp && t.evidence !== "Research lead")
+        .sort((a,b) => Math.abs(ageYear - a.stamp) - Math.abs(ageYear - b.stamp))
+        .slice(0,2).map((ev) => row("read/" + ev.id, ev.title,
+          (ev.stamp === ageYear ? "" : "Nearest event · ") + ev.date)).join("");
     }
     function lives() {
       const [lo, hi] = extent();
@@ -741,7 +680,7 @@
       const groupRows = (side) => {
         const rows = selected.filter((id) => member(id).side === side);
         return rows.length
-          ? `<section class="age-group ${side}">${eye(group(side) + " line")}${rows
+          ? `<section class="age-group ${side}">${rows
               .map((id) => {
                 const [a, b] = ex.lives[id];
                 return `<a class="lifeline" href="#person/${id}" data-life="${id}"><span>${esc(person(id))}<small>${dates(id)}</small></span>
@@ -757,7 +696,7 @@
         <div class="lifechart">
          <div class="age-axis">${eye("Relatives")}<div><output id="yearflag"></output>${ticks.map((t, i) => `<small style="left:${pos(t)}%">${t}</small>`).join("")}</div>${eye("Age")}</div>
          <div class="tracker">${ticks.map((t) => `<i style="left:${pos(t)}%"></i>`).join("")}<b></b></div>
-         ${sides.map(groupRows).join("")}
+         ${groupRows("p")}
          <div class="age-slide"><input id="age-range" type="range" min="${lo}" max="${hi}" value="${ageYear}" aria-label="Year"></div>
         </div>
         <div class="age-stories" id="age-stories"></div><p class="note">Ages at the end of each year, calculated from recorded birth and death years. Choose relatives with both years recorded. The slider covers the selected lifetimes.</p>`,
@@ -797,18 +736,9 @@
       modal(
         "Select relatives",
         `<form id="people-choice">
-        ${sides
-          .map(
-            (k) =>
-              `<fieldset class="${k}"><legend>${eye(group(k) + " line")}</legend>${allYears
-                .filter(([id]) => member(id).side === k)
-                .map(
-                  ([id]) =>
-                    `<label><input type="checkbox" name="id" value="${id}" ${selected.includes(id) ? "checked" : ""}>${esc(person(id))}<small>${dates(id)}</small></label>`,
-                )
-                .join("")}</fieldset>`,
-          )
-          .join("")}
+        <fieldset class="p"><legend>${eye("Relatives")}</legend>${allYears
+          .map(([id]) => `<label><input type="checkbox" name="id" value="${id}" ${selected.includes(id) ? "checked" : ""}>${esc(person(id))}<small>${dates(id)}</small></label>`)
+          .join("")}</fieldset>
         <div class="apply">${action("reset", "Restore original selection", "Reset")}<button type="submit" class="btn-ink">Compare lives →</button></div></form>`,
       );
       const form = $("#people-choice");
@@ -838,7 +768,7 @@
           return;
         }
         const sections = [
-          ["People", family, treeRow],
+          ["People", profiles, treeRow],
           ["Stories", studies, (x) => row(pageOf(x), x.title, x.place + " · " + x.year, "", x.side)],
           ["Records", docs, sourceRow],
           ["In the archive", entries, readingRow],
@@ -923,7 +853,7 @@
     }
     function render(scroll = true) {
       const [mode, arg = "all", val = "all"] = location.hash.slice(1).split("/");
-      const side = ["m", "p"].includes(arg) ? arg : "all";
+      const side = "p";
       if (dialog.open) dialog.close();
       if ($("#lightbox").open) $("#lightbox").close();
       if (closeMap) {
@@ -953,19 +883,18 @@
           if (u.origin !== location.origin) continue;
           if (u.hash.startsWith("#person/") || u.hash.startsWith("#source/")) anchor.href = u.hash;
           if (u.hash.startsWith("#ch-")) {
-            const side = u.pathname.endsWith("/maternal/") ? "m" : "p";
             const chapter = entries.find((x) => x.side === side && x.original === u.hash.slice(1));
             if (chapter) anchor.href = "#read/" + chapter.id;
           }
         }
       } else {
         let view;
-        if (mode === "stories") view = stories(side);
+        if (mode === "stories") view = stories();
         else if (mode === "story" && story(arg)) view = detail(story(arg));
         else if (mode === "full-tree") view = overviewMap.html();
-        else if (mode === "tree") view = tree(member(arg) ? arg : ex.root);
+        else if (mode === "tree") view = tree(member(arg) && !member(arg).treeOnly ? arg : ex.root);
         else if (["generations", "family"].includes(mode)) view = directory(mode, side, lines.has(val) ? val : "all");
-        else if (mode === "person" && member(arg)) view = profile(member(arg));
+        else if (mode === "person" && member(arg) && !member(arg).treeOnly) view = profile(member(arg));
         else if (mode === "lives") view = lives();
         else if (mode === "compare" || mode === "transcripts") view = compare(mode === "compare" ? "plates" : "text");
         else if (["collection", "reading", "timeline", "research"].includes(mode)) view = collection(mode, side);
@@ -985,7 +914,7 @@
           main.focus({ preventScroll: true });
         }
       }
-      document.title = "The Family Archive";
+      document.title = h.title;
     }
     shell.addEventListener("click", (e) => {
       const a = e.target.closest("a");
@@ -1062,9 +991,7 @@
     shell.addEventListener("change", (e) => {
       const t = e.target;
       if (t.id === "focusPerson") location.hash = "tree/" + t.value;
-      if (t.id === "branch" && lines.has(t.value)) $("#side").value = lines.get(t.value).side;
-      if (t.id === "side" && $("#branch")) $("#branch").value = "all";
-      if (["kind", "branch", "side"].includes(t.id)) showListing();
+      if (["kind", "branch"].includes(t.id)) showListing();
     });
     dialog.addEventListener("click", (ev) => {
       if (ev.target === dialog) dialog.close();

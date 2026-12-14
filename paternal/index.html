@@ -1,92 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex, nofollow" />
-  <meta name="referrer" content="no-referrer" />
-  <title>Private Family Archive</title>
-  <link rel="icon" href="data:," />
-  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/cormorant-garamond-latin-300-normal.woff2" crossorigin />
-  <link rel="stylesheet" href="../assets/vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="../css/styles.css?v=2.4" />
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Family Archive</title>
+  <script>location.replace("../archive/" + location.hash)</script>
+  <noscript><meta http-equiv="refresh" content="0;url=../archive/"></noscript>
 </head>
-<body data-vault="./data/genealogy.enc" data-root="../">
-
-  <div class="vault-gate" id="vault-gate">
-    <div class="vault-box">
-      <div class="vb-kicker">Encrypted private archive</div>
-      <h2>Family Archive</h2>
-      <p>This archive is password protected. Enter the family password to unlock and view the records.</p>
-      <form id="vault-form">
-        <input type="password" id="vault-password" placeholder="Family password" aria-label="Family password" autocomplete="current-password" required />
-        <label class="vault-remember">
-          <input type="checkbox" id="vault-remember" checked />
-          Remember this device (unlocks both archives and the hub)
-        </label>
-        <button type="submit" class="btn-ink">Unlock the archive</button>
-        <div class="vault-error" id="vault-error" role="status"></div>
-      </form>
-      <p class="vault-back"><a href="../">&larr; Return to the family hub</a></p>
-    </div>
-  </div>
-
-  <div id="app-shell" style="display:none;">
-    <header class="hub-bar arch-bar">
-      <a class="back" href="../">&larr; Family hub</a>
-      <div class="bar-search">
-        <input type="search" id="global-search" placeholder="Search people, towns, records, dates" aria-label="Search this archive" />
-      </div>
-      <button class="lock-btn" id="lock-btn" type="button">Lock archive</button>
-    </header>
-
-    <div class="masthead">
-      <p class="kicker" id="mh-kicker"></p>
-      <h1 id="mh-title"></h1>
-      <p class="masthead-sub" id="mh-sub"></p>
-      <p class="masthead-meta" id="mh-meta"></p>
-    </div>
-
-    <nav class="nav-tabs" aria-label="Archive sections">
-      <button class="nav-tab active" data-tab="story">The story</button>
-      <button class="nav-tab" data-tab="map">Map and houses</button>
-      <button class="nav-tab" data-tab="tree">Family tree</button>
-      <button class="nav-tab" data-tab="timeline">Timeline</button>
-      <button class="nav-tab" data-tab="vault">Document vault <span class="nav-count" id="count-docs">0</span></button>
-      <button class="nav-tab" data-tab="essays">Notable figures <span class="nav-count" id="count-essays">0</span></button>
-      <button class="nav-tab" data-tab="ledger">Research ledger <span class="nav-count" id="count-ledger">0</span></button>
-    </nav>
-
-    <main class="archive-main">
-      <section class="tab-panel active" data-panel="story" id="panel-story"></section>
-      <section class="tab-panel" data-panel="map" id="panel-map"></section>
-      <section class="tab-panel" data-panel="tree" id="panel-tree"></section>
-      <section class="tab-panel" data-panel="timeline" id="panel-timeline"></section>
-      <section class="tab-panel" data-panel="vault" id="panel-vault"></section>
-      <section class="tab-panel" data-panel="essays" id="panel-essays"></section>
-      <section class="tab-panel" data-panel="ledger" id="panel-ledger"></section>
-      <section class="tab-panel" id="person-detail-panel"></section>
-    </main>
-
-    <footer class="site-footer" id="site-footer"></footer>
-  </div>
-
-  <div class="modal-backdrop" id="doc-modal">
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="doc-modal-title">
-      <div class="modal-head">
-        <div>
-          <div class="modal-kicker" id="doc-modal-kicker"></div>
-          <h3 id="doc-modal-title"></h3>
-        </div>
-        <button class="modal-close" type="button">Close</button>
-      </div>
-      <div class="modal-content" id="doc-modal-body"></div>
-    </div>
-  </div>
-
-  <script src="../assets/vendor/leaflet/leaflet.js"></script>
-  <script src="../js/media.js?v=2.4"></script>
-  <script src="../js/basemap.js?v=2.4"></script>
-  <script src="../js/app.js?v=2.4"></script>
-</body>
+<body><a href="../archive/">Family archive</a></body>
 </html>

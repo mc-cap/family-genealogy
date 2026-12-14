@@ -48,17 +48,12 @@
   }
 
   /* ===================== 1. ATLAS ===================== */
-  /* One or two map frames driven by a single year. The reader chooses how to look:
-     both lines on one map, the two lines side by side, or either line alone; and at
-     what scale: following the story, or with every place held in view. */
-  const VIEW_KEY = "atlas_view";
-  const VIEWS = ["together", "split", "p", "m"];
+  /* Family atlas. */
   const atlas = { panes: [], view: "together", whole: false, year: 1546, active: -1, playing: false, timer: null, tween: null, holdUntil: 0, placeSides: {}, firstYear: {}, colour: {} };
 
   const fill = (s, o) => String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ""));
   const atlasUi = () => D.ui.atlas || {};
   const viewSides = (v) => (v === "p" ? ["p"] : v === "m" ? ["m"] : ["p", "m"]);
-  // The children of the two lines belong to both.
   const linesOf = (p) => (p.s === "both" ? ["p", "m"] : [p.s]);
   const stopAllowed = (s) => (atlas.view === "p" ? s.s !== "m" : atlas.view === "m" ? s.s !== "p" : true);
   const stopEls = () => $$(".atlas-stops .stop");
@@ -82,11 +77,7 @@
       atlas.firstYear[t[0]] = Math.min(atlas.firstYear[t[0]] ?? Infinity, t[1]);
     }));
     ["p", "m"].forEach((s) => (A.routes[s] || []).forEach((r) => r.forEach((id) => tag(id, s))));
-    let saved = null;
-    try { saved = localStorage.getItem(VIEW_KEY); } catch (_) { /* private mode */ }
-    if (VIEWS.includes(saved)) atlas.view = saved;
-
-    const tab = (v, inner) => `<button type="button" class="view-tab view-tab-${v}" data-view="${v}" aria-pressed="${atlas.view === v}">${inner}</button>`;
+    atlas.view = "p";
     const pane = (k) => `
               <div class="pane pane-${k}"${k === "b" ? " hidden" : ""}>
                 <div class="atlas-map" id="atlas-map${k === "b" ? "-b" : ""}" role="application" aria-label="${esc(A.title)}"></div>
@@ -98,12 +89,9 @@
       ${roomHead(A.title, A.intro)}
       <div class="atlas-grid">
         <div class="atlas-stage" data-view="${atlas.view}">
-          <div class="atlas-views" role="group" aria-label="${esc(U.show)}">
-            ${tab("together", esc(U.together))}
-            ${tab("split", esc(U.split))}
-            ${tab("p", `<i class="key key-p"></i>${esc(U.p)}<b id="count-p"></b>`)}
-            ${tab("m", `<i class="key key-m"></i>${esc(U.m)}<b id="count-m"></b>`)}
-            <span class="view-note"><i class="key key-hollow"></i>${esc(D.ui.legend.hollow)}</span>
+          <div class="atlas-views" aria-label="Map legend">
+            <span><i class="key key-p"></i>${esc(D.ui.legend.solid)}</span>
+            <span><i class="key key-hollow"></i>${esc(D.ui.legend.hollow)}</span>
           </div>
           <div class="atlas-mapwrap">
             <div class="atlas-panes">${pane("a")}${pane("b")}
@@ -123,7 +111,6 @@
             </div>
             <div class="atlas-anchors" aria-live="polite">
               <p class="anchor anchor-p" id="anchor-p"></p>
-              <p class="anchor anchor-m" id="anchor-m"></p>
             </div>
           </div>
         </div>
@@ -251,7 +238,7 @@
     const A = D.atlas;
     const before = initial ? null : visibleStops().join(",");
     atlas.view = view;
-    try { localStorage.setItem(VIEW_KEY, view); } catch (_) { /* private mode */ }
+
     const stage = $(".atlas-stage");
     stage.dataset.view = view;
     $$(".view-tab", stage).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
@@ -714,7 +701,7 @@
       $$(".par-tab", root).forEach((b, k) => b.setAttribute("aria-selected", String(k === i)));
       const col = (side, account = y[side]) => `
         <div class="par-col par-${side}">
-          <p class="par-region">${esc(D.sides[side].region)}</p>
+
           <p class="par-where">${esc(account.where)}</p>
           <ul>
             ${account.items.map((it) => `<li><p>${esc(it.t)}</p>${it.who.length ? `<p class="par-who">${it.who.map(personLink).join("")}</p>` : ""}</li>`).join("")}
@@ -810,9 +797,6 @@
     const root = $("#alliances");
     root.innerHTML = `
       ${roomHead(A.title, A.intro)}
-      <div class="sky-tabs" role="tablist" aria-label="${esc(A.title)}">
-        ${A.groups.map((g, i) => `<button type="button" role="tab" class="sky-tab sky-tab-${esc(g.s)}" data-i="${i}" aria-selected="${i === 0}">${esc(g.label)}</button>`).join("")}
-      </div>
       <div class="sky-wrap">
         <div class="sky" id="sky"></div>
         <aside class="tie-card" id="tie-card" aria-live="polite"></aside>
@@ -873,7 +857,7 @@
         <p class="tie-kind">${esc(D.ui.tieKinds[t.k] || "")}${t.y ? `, ${esc(t.y)}` : ""}${t.sure ? "" : ` <span class="tie-flag">${esc(D.ui.tieLegend.dotted)}</span>`}</p>
         <h3>${esc(t.n)}</h3>
         <p>${esc(t.t)}</p>
-        ${t.link ? `<p class="tie-link"><a href="${esc(t.link)}">${esc(t.join ? A.groups[1 - gi].label : D.ui.biography)}</a></p>` : ""}
+        ${t.link ? `<p class="tie-link"><a href="${esc(t.link)}">${esc(D.ui.biography)}</a></p>` : ""}
       `;
     };
     $$(".sky-tab", root).forEach((b) => b.addEventListener("click", () => {
@@ -934,7 +918,7 @@
     ArchiveMedia.hydrate(root);
   }
 
-  /* ===================== 6. THE TWO ARCHIVES ===================== */
+  /* ===================== 6. FAMILY ARCHIVE ===================== */
   function renderArchives() {
     const R = D.archives;
     $("#archives").innerHTML = `

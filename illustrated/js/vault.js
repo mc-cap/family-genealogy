@@ -2,7 +2,7 @@
    this tab, or for this browser when the reader explicitly asks for it. */
 (() => {
   const root = document.body.dataset.root || "./";
-  const files = ["data/portal.enc", "paternal/data/genealogy.enc", "maternal/data/genealogy.enc"];
+  const files = ["data/portal.enc", "archive/data/genealogy.enc"];
   const token = "family-archive-v3";
   const decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const decrypt = (key, iv, data) => crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
@@ -123,16 +123,16 @@
       try {
         if (!crypto.subtle) throw new Error("crypto");
         payload ||= await Promise.all([...files, "data/edition.bin"].map(fetchFile));
-        const [hub, paternal, maternal, extra] = payload;
+        const [hub, archive, extra] = payload;
         if (!auto && !password) throw new Error("password");
         const base =
           password &&
           (await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]));
         const keys = base
-          ? await Promise.all([hub, paternal, maternal].map((env) => unwrap(env, base)))
+          ? await Promise.all([hub, archive].map((env) => unwrap(env, base)))
           : await restore(saved);
-        const [h, p, m] = await Promise.all(
-          [hub, paternal, maternal].map(async (env, i) =>
+        const [h, p] = await Promise.all(
+          [hub, archive].map(async (env, i) =>
             read(await decrypt(await importKey(keys[i]), decode(env.iv), decode(env.ct))),
           ),
         );
@@ -154,7 +154,7 @@
         p.timeline.forEach((ev, i) => {
           if (ex.events[i]) ev.sourceIds = ex.events[i];
         });
-        show({ h, p, m, ex });
+        show({ h, p, ex });
         document.querySelector("#vault-gate").classList.add("hidden");
       } catch (err) {
         if (auto) clear();

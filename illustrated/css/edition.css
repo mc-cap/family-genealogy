@@ -2561,3 +2561,12 @@ body:has(dialog[open]) {
     mask-image: radial-gradient(ellipse 68% 92% at -3% 0, transparent 59%, black 97%);
   }
 }
+
+.doorways, .insights { grid-template-columns: minmax(0,1fr); }
+.doorways > div { text-align: center; }
+.doorways p { margin-inline: auto; }
+#people-choice fieldset:only-of-type { grid-column: 1 / -1; }
+.wing.m .twig, .connectors g.m { --color: var(--cypress); }
+@media (max-width: 620px) {
+  .ed-bar .brand { font-size: clamp(15px, 4.3vw, 20px); }
+}
